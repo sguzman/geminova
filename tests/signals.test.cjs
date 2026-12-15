@@ -192,6 +192,6 @@ const cases=[
 for(const [name,opts,want] of cases)test(name,()=>{const {doc,loc}=makeFixture(opts);const got=snapshot(doc,loc);assert.equal(got.state,want);if(opts.draft)assert.equal(got.evidence.draft,true);});
 test("manifest exposes only Gemini content scripts and packaged paths",()=>{
  const root=path.join(__dirname,"../extension");const m=JSON.parse(readFileSync(path.join(root,"manifest.json"),"utf8"));
- assert.deepEqual(m.content_scripts[0].matches,["https://gemini.google.com/*"]);assert.equal(m.manifest_version,3);assert.equal(m.permissions,undefined);
- for(const f of [...m.content_scripts[0].js,m.action.default_popup,"popup.js","popup.css"])readFileSync(path.join(root,f));
+ assert.deepEqual(m.content_scripts[0].matches,["https://gemini.google.com/*"]);assert.equal(m.manifest_version,3);assert.deepEqual(m.permissions,["storage"]);
+ for(const f of [...m.content_scripts[0].js,...m.background.scripts,m.action.default_popup,"popup.js","popup.css"])readFileSync(path.join(root,f));
 });

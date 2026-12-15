@@ -1,0 +1,37 @@
+"use strict";
+const storageKey="geminovaContinuationV1";
+let queue=Promise.resolve();
+function serial(fn){const job=queue.then(fn);queue=job.catch(()=>{});return job;}
+async function readStore(){return (await browser.storage.local.get(storageKey))[storageKey]||initialStore();}
+async function writeStore(s){await browser.storage.local.set({[storageKey]:s});}
+function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultSeconds:s.defaultSeconds,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight};}
+browser.runtime.onMessage.addListener((m,sender)=>{
+ if(sender.id!==browser.runtime.id)return undefined;
+ if(m?.type==="geminova:tick"&&sender.tab&&sender.frameId===0&&sender.url?.startsWith("https://gemini.google.com/")){
+  return serial(async()=>{
+   const s=await readStore(),o=m.observation;
+   if(!o||typeof o.document!=="string")return {send:false};
+   // Use only the trusted extension's configured text/interval, not model-supplied settings.
+   if(o.marker?.defaultWait===true)o.marker.seconds=s.defaultSeconds;
+   o.userTextMatch=o.userDigest===m.expectedDigest&&m.expectedText===s.continuationText;
+   o.previousUserTextMatch=o.previousUserDigest===m.expectedDigest&&m.expectedText===s.continuationText;
+   const command=["arm","disarm","resume","cancel","reset"].includes(m.command)?m.command:"tick";
+   const result=decide(s,sender.tab.id,o,Date.now(),command);
+   await writeStore(s); // no grant until durable reservation completes
+   return {...result,view:view(s,sender.tab.id)};
+  });
+ }
+ if(sender.tab||!sender.url?.startsWith(browser.runtime.getURL("")))return undefined;
+ if(m?.type==="geminova:view")return serial(async()=>view(await readStore(),m.tabId));
+ if(m?.type==="geminova:settings")return serial(async()=>{
+  const s=await readStore();
+  if(!Number.isInteger(m.seconds)||m.seconds<1||m.seconds>86400||typeof m.text!=="string"||!m.text.trim()||m.text.length>200||/[\r\n]/.test(m.text))throw Error("Invalid settings");
+  s.defaultSeconds=m.seconds;s.continuationText=m.text.trim();
+  for(const t of Object.values(s.tabs)){t.pending=null;t.seenActivity=false;t.stable=null;t.stableCount=0;}
+  await writeStore(s);return view(s,m.tabId);
+ });
+ if(m?.type==="geminova:global-disarm")return serial(async()=>{const s=await readStore();decide(s,m.tabId,{},Date.now(),"disarm");await writeStore(s);return view(s,m.tabId);});
+ return undefined;
+});
+browser.tabs.onRemoved.addListener(id=>{void serial(async()=>{const s=await readStore();delete s.tabs[String(id)];await writeStore(s);}).catch(()=>{});});
+browser.tabs.onUpdated.addListener((id,change)=>{if(!change.url)return;void serial(async()=>{const s=await readStore(),t=s.tabs[String(id)];if(!t)return;let path=null;try{const u=new URL(change.url);if(u.origin==="https://gemini.google.com")path=u.pathname.replace(/\/$/,"");}catch{}if(path!==t.conversation){delete s.tabs[String(id)];await writeStore(s);}}).catch(()=>{});});

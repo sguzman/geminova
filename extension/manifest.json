@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Geminova",
   "version": "0.1.0",
-  "description": "Lightweight Gemini automation. Development foundation; no automatic submissions yet.",
+  "description": "Gemini automation and lightweight conversation signals.",
   "browser_specific_settings": {
     "gecko": {
       "id": "geminova@sguzman.github.io",
@@ -25,9 +25,19 @@
       ],
       "js": [
         "signals.js",
+        "continuation.js",
         "content.js"
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "scripts": [
+      "continuation.js",
+      "background.js"
+    ]
+  }
 }
