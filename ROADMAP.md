@@ -4,8 +4,8 @@ Created 2026-12-15. This is the single source of truth for work status. Update e
 
 | ID | Deliverable | State | Acceptance evidence |
 |---|---|---|---|
-| G00 | Project organization and contracts | Complete on persistence verification | README, this roadmap, AGENTS, continuation contract |
-| G01 | Extension skeleton + Lite Signals | Pending | Loadable extension; fixture-driven state detection; conservative unknown state |
+| G00 | Project organization and contracts | Complete | README, this roadmap, AGENTS, continuation contract |
+| G01 | Extension skeleton + Lite Signals | Implemented; live verification deferred | Loadable extension; fixture-driven state detection; conservative unknown state |
 | G02 | Auto Continue | Pending | Parser, state machine, persistence and duplicate-prevention tests; controls and status |
 | G03 | Force Attach | Pending | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
 | G04 | Local MCP bridge | Pending | Discovery, schema validation, authorization, result/error handling, bounded tool calls; mock server tests |
@@ -32,4 +32,4 @@ A single documented install procedure and packaged extension; all available auto
 
 ## Current state / handoff
 
-G00: documentation authored; persistence to be checked by reading main after commit. G01–G05: not implemented, no builds or tests run. Next: G01, inspect current Gemini interface evidence where available, design minimal selectors and fixture tests, create extension skeleton. If live DOM evidence is unavailable, mark selectors provisional and defer live confirmation to the combined browser QA. No human action requested at G00. Existing README replaced, existing license retained.
+G00 complete; initial documentation persisted and verified at 5d9fd09. G01 foundation implemented with read-only Firefox MV3 manifest, popup, independent signal classifier and DOM adapter, plus 18 passing synthetic fixture checks in the agent JavaScript runtime. Node suite committed but not yet run in Node; browser load and live selectors unverified. See docs/lite-signals.md. No human action requested. G02 next: implement marker parser, persistent arming and conservative dispatch state machine; do not assume G01 snapshot proves dispatch readiness. G03–G05 pending. Combined QA remains deferred.
