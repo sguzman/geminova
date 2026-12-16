@@ -35,3 +35,14 @@ browser.runtime.onMessage.addListener((m,sender)=>{
 });
 browser.tabs.onRemoved.addListener(id=>{void serial(async()=>{const s=await readStore();delete s.tabs[String(id)];await writeStore(s);}).catch(()=>{});});
 browser.tabs.onUpdated.addListener((id,change)=>{if(!change.url)return;void serial(async()=>{const s=await readStore(),t=s.tabs[String(id)];if(!t)return;let path=null;try{const u=new URL(change.url);if(u.origin==="https://gemini.google.com")path=u.pathname.replace(/\/$/,"");}catch{}if(path!==t.conversation){delete s.tabs[String(id)];await writeStore(s);}}).catch(()=>{});});
+
+browser.commands.onCommand.addListener(async command=>{
+ if(command!=="force-attach")return;
+ try{
+  const [tab]=await browser.tabs.query({active:true,currentWindow:true});
+  if(!Number.isInteger(tab?.id))return;
+  const result=await browser.tabs.sendMessage(tab.id,{type:"geminova:force-attach"});
+  await browser.action.setBadgeText({tabId:tab.id,text:result?.ok?"OK":"!"});
+  await browser.action.setBadgeBackgroundColor({tabId:tab.id,color:result?.ok?"#16774a":"#a15c0a"});
+ }catch{}
+});

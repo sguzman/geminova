@@ -1,0 +1,66 @@
+"use strict";
+function fileSpec(text,now,nonce,maxBytes=8*1024*1024){
+ if(typeof text!=="string"||!text.length||!text.trim())return {ok:false,reason:"empty-clipboard"};
+ const bytes=new TextEncoder().encode(text).length;
+ if(bytes>maxBytes)return {ok:false,reason:"clipboard-too-large",bytes};
+ if(!/^[a-f0-9]{8,32}$/.test(nonce))return {ok:false,reason:"invalid-nonce"};
+ return {ok:true,name:"clipboard-"+new Date(now).toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z")+"-"+nonce+".txt",bytes,type:"text/plain"};
+}
+
+function acceptsText(accept){return !accept||accept.split(",").map(s=>s.trim().toLowerCase()).some(s=>[".txt","text/plain","text/*","*/*"].includes(s));}
+
+function selectTransport(inputs){const available=inputs.filter(x=>!x.disabled&&!x.occupied&&acceptsText(x.accept));const named=available.filter(x=>x.name==="Filedata");if(named.length===1)return {kind:"input",index:named[0].index};if(named.length>1||available.length>1)return {kind:"hold",reason:"ambiguous-file-input"};return available.length===1?{kind:"input",index:available[0].index}:{kind:"paste-file"};}
+
+function checkAttachment(e){if(!e.sameComposer||e.blocked||e.draftChanged)return "interrupted";if(e.filenameVisible&&!e.busy)return "attached";return e.expired?"unconfirmed":"pending";}
+
+const attachmentChipSelector='[data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"], [class*="attachment"], [class*="file-chip"], [class*="file-preview"]';
+function outsideHistory(n){return !n.closest(selectors.assistant+","+selectors.user);}
+function composerFiles(doc){return Array.from(doc.querySelectorAll('input[type="file"]')).filter(outsideHistory);}
+function composerHasAttachments(doc){
+ return composerFiles(doc).some(n=>n.files?.length>0)||allVisible(doc,attachmentChipSelector).filter(outsideHistory).length>0;
+}
+function editorForAttachment(){const editors=allVisible(document,selectors.composer);return editors.length===1?editors[0]:null;}
+function attachmentEvidence(filename,editor,path,draft,deadline){
+ const sameComposer=editor.isConnected&&editorForAttachment()===editor&&location.pathname===path;
+ const roots=allVisible(document,attachmentChipSelector+", [title], [aria-label]").filter(outsideHistory);
+ const exact=n=>[n.getAttribute("title"),n.getAttribute("aria-label"),n.innerText?.trim()].some(v=>v===filename||v==="Remove "+filename||v==="Remove file "+filename||v==="Remove attachment "+filename);
+ const filenameVisible=roots.some(exact);
+ const busy=roots.some(n=>exact(n)&&(n.getAttribute("aria-busy")==="true"||!!n.closest('[aria-busy="true"]')||allVisible(n,'[role="progressbar"], [aria-busy="true"]').length>0))||allVisible(document,'[role="progressbar"], [aria-busy="true"]').some(n=>outsideHistory(n)&&!!n.closest(attachmentChipSelector));
+ return {sameComposer,filenameVisible,busy,blocked:allVisible(document,selectors.alert).length>0||allVisible(document,selectors.stop).length>0,draftChanged:editor.innerText!==draft,expired:Date.now()>=deadline};
+}
+let attaching=false,lastAttachment=null;
+async function forceAttach(){
+ if(attaching||working)return {ok:false,reason:"extension-busy"};
+ const editor=editorForAttachment(),path=location.pathname;
+ if(location.origin!=="https://gemini.google.com"||!/^\/app(?:\/[^/]+)?\/?$/.test(path)||!editor||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return {ok:false,reason:"composer-unavailable"};
+ const draft=editor.innerText;attaching=true;manual++;
+ // All returned diagnostics omit clipboard contents.
+ const finish=result=>{lastAttachment=result;return result;};
+ try{
+  const text=await navigator.clipboard.readText();
+  const spec=fileSpec(text,Date.now(),crypto.randomUUID().replace(/-/g,"").slice(0,12));
+  if(!spec.ok)return finish(spec);
+  if(!editor.isConnected||editorForAttachment()!==editor||location.pathname!==path||editor.innerText!==draft||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"composer-changed"});
+  const inputs=composerFiles(document);
+  const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name})));
+  if(transport.kind==="hold")return finish({ok:false,reason:transport.reason});
+  const file=new File([text],spec.name,{type:spec.type});
+  const dt=new DataTransfer();dt.items.add(file);
+  if(transport.kind==="input"){
+   const input=inputs[transport.index];input.files=dt.files;
+   if(input.files?.length!==1||input.files[0].name!==spec.name)return finish({ok:false,reason:"file-assignment-failed"});
+   input.dispatchEvent(new Event("change",{bubbles:true,composed:true}));
+  }else{
+   // One file-only paste attempt, no text/plain payload, no composer text fallback.
+   editor.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,composed:true,clipboardData:dt}));
+  }
+  const deadline=Date.now()+20000;
+  for(;;){
+   const state=checkAttachment(attachmentEvidence(spec.name,editor,path,draft,deadline));
+   if(state==="attached")return finish({ok:true,reason:"filename-confirmed",name:spec.name,bytes:spec.bytes,transport:transport.kind});
+   if(state!=="pending")return finish({ok:false,reason:state,name:spec.name,bytes:spec.bytes,transport:transport.kind});
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+ }catch{return finish({ok:false,reason:"clipboard-or-upload-error"});}
+ finally{attaching=false;manual++;}
+}

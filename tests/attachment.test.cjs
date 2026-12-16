@@ -1,0 +1,18 @@
+"use strict";
+const {readFileSync}=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),{test}=require("node:test"),path=require("node:path");
+const ctx=vm.createContext({TextEncoder});
+vm.runInContext(readFileSync(path.join(__dirname,"../extension/attachment.js"),"utf8")+"\nglobalThis.api={fileSpec,acceptsText,selectTransport,checkAttachment};",ctx);
+const {fileSpec,acceptsText,selectTransport,checkAttachment}=ctx.api;
+test("preserves UTF-8 byte size and timestamp",()=>{const x=fileSpec("á😀\n",0,"deadbeef");assert.equal(x.bytes,7);assert.equal(x.name,"clipboard-19700101T000000Z-deadbeef.txt");assert.equal(x.type,"text/plain");});
+test("rejects empty or whitespace clipboard",()=>{for(const x of ["","  \n",null])assert.equal(fileSpec(x,0,"deadbeef").reason,"empty-clipboard");});
+test("limits payload by bytes",()=>assert.equal(fileSpec("éé",0,"deadbeef",3).reason,"clipboard-too-large"));
+test("rejects unsafe filename nonce",()=>assert.equal(fileSpec("x",0,"../foo").ok,false));
+test("accept filters",()=>{for(const x of ["",".txt","text/plain","image/png, .TXT","text/*"])assert.equal(acceptsText(x),true);assert.equal(acceptsText("image/*"),false);});
+const input=(index,extra={})=>({index,name:"",accept:".txt",disabled:false,occupied:false,...extra});
+test("prefers uniquely named Gemini input",()=>assert.equal(selectTransport([input(0),input(1,{name:"Filedata"})]).index,1));
+test("ambiguous inputs hold",()=>assert.equal(selectTransport([input(0),input(1)]).kind,"hold"));
+test("no viable input uses file-only paste",()=>assert.equal(selectTransport([input(0,{accept:"image/*"}),input(1,{occupied:true}),input(2,{disabled:true})]).kind,"paste-file"));
+const e={sameComposer:true,filenameVisible:true,busy:false,blocked:false,draftChanged:false,expired:false};
+test("requires filename and no upload activity",()=>{assert.equal(checkAttachment(e),"attached");assert.equal(checkAttachment({...e,busy:true}),"pending");assert.equal(checkAttachment({...e,filenameVisible:false}),"pending");});
+test("timeout without filename is unconfirmed",()=>assert.equal(checkAttachment({...e,filenameVisible:false,expired:true}),"unconfirmed"));
+test("navigation, draft changes and blocked site interrupt",()=>{for(const x of [{sameComposer:false},{draftChanged:true},{blocked:true}])assert.equal(checkAttachment({...e,...x}),"interrupted");});

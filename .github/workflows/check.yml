@@ -1,0 +1,32 @@
+name: Offline checks and QA package
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and tests
+        run: |
+          for f in extension/*.js tests/*.cjs; do node --check "$f"; done
+          node --test tests/*.test.cjs
+      - name: Package unsigned extension
+        run: |
+          mkdir -p dist
+          cd extension
+          zip -q -r ../dist/geminova-qa.zip .
+          cd ../dist
+          sha256sum geminova-qa.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geminova-qa
+          path: dist/
+          if-no-files-found: error

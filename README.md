@@ -2,7 +2,7 @@
 
 Standalone Firefox extension for Gemini automation and local MCP integration.
 
-**Status:** G01–G02 foundation and auto-continue implemented; live verification deferred. Target: v0.1.0, a usable Gemini-only extension.
+**Status:** G01–G03 foundation, auto-continue and force attach implemented; offline CI and live verification pending. Target: v0.1.0, a usable Gemini-only extension.
 
 ## Scope
 
@@ -20,6 +20,7 @@ Geminova is independent. No changes to or runtime dependencies on Chat Signals, 
 - [Agent and QA policy](AGENTS.md)
 - [Lite Signals and provisional selectors](docs/lite-signals.md)
 - [Auto Continue implementation and limitations](docs/auto-continue.md)
+- [Combined browser QA and installation](docs/browser-qa.md)
 
 Offline checks: `node --test tests/*.test.cjs` (no npm dependencies).
 

@@ -7,7 +7,7 @@ Created 2026-12-15. This is the single source of truth for work status. Update e
 | G00 | Project organization and contracts | Complete | README, this roadmap, AGENTS, continuation contract |
 | G01 | Extension skeleton + Lite Signals | Implemented; live verification deferred | Loadable extension; fixture-driven state detection; conservative unknown state |
 | G02 | Auto Continue | Implemented; live verification deferred | Parser, state machine, persistence and duplicate-prevention tests; controls and status |
-| G03 | Force Attach | Pending | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
+| G03 | Force Attach | Implemented; offline CI pending | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
 | G04 | Local MCP bridge | Pending | Discovery, schema validation, authorization, result/error handling, bounded tool calls; mock server tests |
 | G05 | Integrated QA and release | Pending | Automated regression suite, packaged install, live Gemini smoke checks, local MCP smoke check, release instructions |
 
@@ -32,4 +32,4 @@ A single documented install procedure and packaged extension; all available auto
 
 ## Current state / handoff
 
-G00 complete. G01 implemented at c38e15f; 18 synthetic checks passed in agent runtime. G02 implemented: persistent arming, marker parser, serialized reservation and acknowledgment, timers and popup; 23 deterministic parser/reducer scenarios passed in agent runtime. Node suite and actual Firefox integration not yet run. Provisional selectors and identity limitations documented in docs/auto-continue.md. G03 next: Force Attach, then run available offline tests/package and batch G01–G03 live QA. G04–G05 pending. No human action requested now.
+G00 complete. G01 and G02 implemented with 18 and 23 synthetic checks respectively. G03 implemented explicit clipboard-to-UTF-8-file attachment (popup and Alt+Shift+A), single transport and filename confirmation; provisional selectors, no live verification. Added offline CI and unsigned QA package workflow, plus docs/browser-qa.md. CI outcome must be verified before requesting first consolidated QA. Fixed historical attachment detection and internal input event counting in continuation integration by inspection; actual browser behavior remains unverified. G04–G05 pending. Next: verify CI, repair any offline failures, then request combined QA only if green. No human action requested until verified artifact exists.

@@ -26,18 +26,29 @@
       "js": [
         "signals.js",
         "continuation.js",
+        "attachment.js",
         "content.js"
       ],
       "run_at": "document_idle"
     }
   ],
   "permissions": [
-    "storage"
+    "storage",
+    "clipboardRead",
+    "clipboardWrite"
   ],
   "background": {
     "scripts": [
       "continuation.js",
       "background.js"
     ]
+  },
+  "commands": {
+    "force-attach": {
+      "suggested_key": {
+        "default": "Alt+Shift+A"
+      },
+      "description": "Attach clipboard text as a file"
+    }
   }
 }

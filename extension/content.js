@@ -1,9 +1,9 @@
 "use strict";
 const documentId=crypto.randomUUID();
-let manual=0,working=false,expectedText="Continue",defaultSeconds=300,lastView=null;
+let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null;
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
- if(!e.isTrusted)return;
+ if(!e.isTrusted||internalEdit)return;
  const target=e.target;
  if(target?.closest?.(selectors.composer+","+selectors.send+","+attachmentSelector)||type==="paste"||type==="drop")manual++;
 },true);
@@ -24,7 +24,7 @@ function rawObservation(){
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
  const userText=n=>{if(!n?.matches(selectors.user))return "";const nodes=topLevel(allVisible(n,"user-query-content, .query-text"),"user-query-content, .query-text");return nodes.length===1?nodes[0].innerText.trim():(n.innerText||"").trim();};
  const editor=allVisible(document,selectors.composer);
- const attachments=Array.from(document.querySelectorAll(attachmentSelector)).some(n=>n.matches('input[type="file"]')?n.files?.length>0:visible(n));
+ const attachments=attaching||composerHasAttachments(document);
  const unsafeEditor=editor.length!==1||!!editor[0]?.querySelector("img,video,audio,[contenteditable=false]");
  const ready=e.composer===true&&e.send===true&&e.draft===false&&!attachments&&!unsafeEditor;
  return {conversation,document:documentId,count:turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
@@ -44,13 +44,13 @@ function submit(grant,before){
  const editor=editors[0];editor.focus();
  if(rawObservation().manual!==before.manual||rawObservation().draft!==false)return false;
  // Browser editing API preserves the site's input pipeline. Do not synthesize Enter or retry.
- if(!document.execCommand("insertText",false,grant.text))return false;
+ let inserted=false;internalEdit=true;try{inserted=document.execCommand("insertText",false,grant.text);}finally{internalEdit=false;}if(!inserted)return false;
  const buttons=allVisible(document,selectors.send);
  if(location.pathname.replace(/\/$/,"")!==grant.conversation||manual!==before.manual||editor.innerText.trim()!==grant.text||buttons.length!==1||buttons[0].disabled||buttons[0].getAttribute("aria-disabled")==="true"||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
  buttons[0].click();return true;
 }
 async function tick(command="tick"){
- if(working)return {busy:true};working=true;
+ if(working||attaching)return {busy:true};working=true;
  try{
   const {raw,safe,expectedDigest}=await observation();
   const answer=await browser.runtime.sendMessage({type:"geminova:tick",observation:safe,command,expectedDigest,expectedText});
@@ -66,7 +66,8 @@ async function tick(command="tick"){
 }
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id||sender.tab)return undefined;
- if(m?.type==="geminova:snapshot")return Promise.resolve({ ...snapshot(document,location),view:lastView});
+ if(m?.type==="geminova:snapshot")return Promise.resolve({ ...snapshot(document,location),view:lastView,attachment:lastAttachment,attaching});
+ if(m?.type==="geminova:force-attach")return forceAttach();
  if(m?.type==="geminova:command"&&["arm","disarm","resume","cancel","reset"].includes(m.command))return tick(m.command);
  return undefined;
 });
