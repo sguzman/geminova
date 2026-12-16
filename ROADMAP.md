@@ -7,7 +7,7 @@ Created 2026-12-15. This is the single source of truth for work status. Update e
 | G00 | Project organization and contracts | Complete | README, this roadmap, AGENTS, continuation contract |
 | G01 | Extension skeleton + Lite Signals | Implemented; live verification deferred | Loadable extension; fixture-driven state detection; conservative unknown state |
 | G02 | Auto Continue | Implemented; live verification deferred | Parser, state machine, persistence and duplicate-prevention tests; controls and status |
-| G03 | Force Attach | Implemented; offline CI pending | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
+| G03 | Force Attach | Implemented; offline CI passed; live QA required | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
 | G04 | Local MCP bridge | Pending | Discovery, schema validation, authorization, result/error handling, bounded tool calls; mock server tests |
 | G05 | Integrated QA and release | Pending | Automated regression suite, packaged install, live Gemini smoke checks, local MCP smoke check, release instructions |
 
@@ -32,4 +32,4 @@ A single documented install procedure and packaged extension; all available auto
 
 ## Current state / handoff
 
-G00 complete. G01 and G02 implemented with 18 and 23 synthetic checks respectively. G03 implemented explicit clipboard-to-UTF-8-file attachment (popup and Alt+Shift+A), single transport and filename confirmation; provisional selectors, no live verification. Added offline CI and unsigned QA package workflow, plus docs/browser-qa.md. CI outcome must be verified before requesting first consolidated QA. Fixed historical attachment detection, ordinary attachment-button false positives, and internal input event counting in continuation integration by inspection; actual browser behavior remains unverified. G04–G05 pending. Next: verify CI, repair any offline failures, then request combined QA only if green. No human action requested until verified artifact exists.
+G00 complete. G01–G03 implemented. Latest code commit 9433f4d273283016ad3c6c3152a7bb764fc92d3f passed offline CI run 49695333323; QA artifact 16952072282 exists and is unexpired. Prior run 49695278062 also passed. First consolidated browser QA required per docs/browser-qa.md. Live Gemini selectors, attachment ingestion, Firefox loading and actual continuation behavior remain unverified. G04–G05 pending. Next: process the combined QA report, fix evidenced failures offline, then proceed to G04. No additional speculative QA requests.
