@@ -17,7 +17,9 @@ const attachmentChipSelector='[data-test-id*="attachment"], [data-test-id*="file
 function outsideHistory(n){return !n.closest(selectors.assistant+","+selectors.user);}
 function composerFiles(doc){return Array.from(doc.querySelectorAll('input[type="file"]')).filter(outsideHistory);}
 function composerHasAttachments(doc){
- return composerFiles(doc).some(n=>n.files?.length>0)||allVisible(doc,attachmentChipSelector).filter(outsideHistory).length>0;
+ // Do not treat the ordinary Add files/attachment button as an attached file.
+ const chips='[data-test-id*="file-chip"], [data-test-id*="attachment-chip"], .attachment-chip, .file-chip, [class*="file-chip"], [class*="file-preview"], [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
+ return composerFiles(doc).some(n=>n.files?.length>0)||allVisible(doc,chips).filter(outsideHistory).length>0;
 }
 function editorForAttachment(){const editors=allVisible(document,selectors.composer);return editors.length===1?editors[0]:null;}
 function attachmentEvidence(filename,editor,path,draft,deadline){
