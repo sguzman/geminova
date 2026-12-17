@@ -1,1 +1,2 @@
 html{color-scheme:light dark;font:14px system-ui}body{min-width:270px;margin:0;padding:14px}h1{font-size:16px;margin:0 0 12px}#state{font-size:18px;font-weight:600;margin:0 0 4px}p{margin:6px 0;font-size:12px;overflow-wrap:anywhere}.controls{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}button,input{font:inherit}button{padding:5px 8px}label{display:block;margin:8px 0}input{display:block;width:95%}details{margin-top:12px}
+#toolPreview, #toolResult { max-width: 24rem; max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Syntax and tests
         run: |
-          for f in extension/*.js tests/*.cjs; do node --check "$f"; done
+          for f in extension/*.js host/*.cjs tests/*.cjs tests/fixtures/*.cjs; do node --check "$f"; done
           node --test tests/*.test.cjs
       - name: Package unsigned extension
         run: |
@@ -24,9 +24,13 @@ jobs:
           cd extension
           zip -q -r ../dist/geminova-qa.zip .
           cd ../dist
-          sha256sum geminova-qa.zip > SHA256SUMS
+          cd ..
+          zip -q -r dist/geminova-local-mcp.zip host docs/local-mcp.md
+          cd dist
+          sha256sum geminova-qa.zip geminova-local-mcp.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: geminova-qa
           path: dist/
           if-no-files-found: error
+

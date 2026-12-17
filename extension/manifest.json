@@ -27,6 +27,7 @@
         "signals.js",
         "continuation.js",
         "attachment.js",
+        "bridge.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -35,7 +36,8 @@
   "permissions": [
     "storage",
     "clipboardRead",
-    "clipboardWrite"
+    "clipboardWrite",
+    "nativeMessaging"
   ],
   "background": {
     "scripts": [
@@ -52,3 +54,4 @@
     }
   }
 }
+

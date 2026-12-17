@@ -2,28 +2,21 @@
 
 Standalone Firefox extension for Gemini automation and local MCP integration.
 
-**Status:** G01–G03 foundation, auto-continue and force attach implemented; offline CI and live verification pending. Target: v0.1.0, a usable Gemini-only extension.
+## Features
 
-## Scope
+- Lite Signals for conservative conversation state detection.
+- Auto Continue with persistent arming, status markers, timed waits and duplicate prevention.
+- Force Attach for explicitly attaching clipboard text as a file.
+- Local MCP discovery and reviewed, allowlisted tool calls through Firefox native messaging.
 
-1. Lite Signals — minimal, conservative recognition of Gemini conversation state.
-2. Auto Continue — familiar status-marker-driven continuation with persistent arming.
-3. Force Attach — explicitly initiated clipboard-text-to-file attachment.
-4. Local MCP — permission-controlled local tool discovery, execution and result return.
+## Install and development
 
-Geminova is independent. No changes to or runtime dependencies on Chat Signals, Chatarium, Script Monkey, Vulpra or other existing projects. No ChatGPT support, cross-provider framework, extensive HUD, or unrelated features.
+Download the `geminova-qa` Actions artifact, extract `geminova-qa.zip`, then load its `manifest.json` through Firefox's about:debugging → This Firefox → Load Temporary Add-on. Refresh Gemini. Temporary installation ends when Firefox restarts.
 
-## Development
+[Local MCP installation](docs/local-mcp.md) covers the optional Linux host and its permissions. [Combined browser checks](docs/browser-qa.md) cover live behavior. Gemini DOM compatibility and actual Firefox native messaging remain subject to live verification.
 
-- [Roadmap and current state](ROADMAP.md)
-- [Continuation behavior contract](docs/continuation.md)
-- [Agent and QA policy](AGENTS.md)
-- [Lite Signals and provisional selectors](docs/lite-signals.md)
-- [Auto Continue implementation and limitations](docs/auto-continue.md)
-- [Combined browser QA and installation](docs/browser-qa.md)
+Run offline checks with `node --test tests/*.test.cjs` using Node.js 22 or newer. No npm dependencies are required.
 
-Offline checks: `node --test tests/*.test.cjs` (no npm dependencies).
+[Roadmap and handoff](ROADMAP.md) · [Continuation contract](docs/continuation.md) · [Lite Signals](docs/lite-signals.md) · [Auto Continue](docs/auto-continue.md)
 
-Plain modular JavaScript for the Firefox extension, no npm build pipeline by default; a small Rust native messaging host for local MCP is the planned approach, subject to feasibility. Actual Gemini DOM compatibility must be validated; no live functionality is claimed yet.
-
-See LICENSE for licensing. No credentials, private conversation captures, or local filesystem contents in this public repository.
+Geminova has no runtime dependencies on other projects. Keep credentials, private chats and local filesystem contents out of this repository. See LICENSE.

@@ -8,3 +8,8 @@ Do not request live QA until offline workflow passes and its artifact is availab
 4. Report PASS/FAIL for signal, auto-continue, wait, final armed hold, attach and content. If failure, include popup decision and Force Attach status; redacted diagnostics can be copied from Settings. Avoid exposing private chats or clipboard contents. Stop after this consolidated report; no repeated speculative user QA.
 
 Default shortcut Alt+Shift+A can be changed in Firefox add-on keyboard shortcuts. Clipboard access occurs only on explicit action; never background reads or auto-send for attachment. Force Attach attempts one compatible file input assignment or one file-only paste if no suitable input exists, then waits for a matching filename and absence of observed upload activity. It does not prove server-side content ingestion; the manual read test does. DOM selectors and upload indicators are provisional. File size capped at 8 MiB locally by default, not a claim about Gemini limits. No retry after uncertainty; check composer before trying again.
+
+
+## Final combined check
+
+After the above checks, use [Local MCP](local-mcp.md) to register the optional host and configure the bundled example against a disposable directory. Check discovery, one approved read, one approved fixed Node version command, and manual result sending. Report any failures together with the earlier checks. No live MCP or Gemini result is assumed from offline tests.

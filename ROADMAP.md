@@ -8,8 +8,8 @@ Created 2026-12-15. This is the single source of truth for work status. Update e
 | G01 | Extension skeleton + Lite Signals | Implemented; live verification deferred | Loadable extension; fixture-driven state detection; conservative unknown state |
 | G02 | Auto Continue | Implemented; live verification deferred | Parser, state machine, persistence and duplicate-prevention tests; controls and status |
 | G03 | Force Attach | Implemented; offline CI passed; live QA required | UTF-8 text file generation; explicit clipboard action; attachment confirmation; no composer fallback |
-| G04 | Local MCP bridge | Pending | Discovery, schema validation, authorization, result/error handling, bounded tool calls; mock server tests |
-| G05 | Integrated QA and release | Pending | Automated regression suite, packaged install, live Gemini smoke checks, local MCP smoke check, release instructions |
+| G04 | Local MCP bridge | Implemented; live Firefox check pending | Native host, explicit allowlist and approval, bounded calls, schema checks, stdio and native-frame tests |
+| G05 | Integrated QA and release | Release candidate prepared; live checks pending | CI packages extension and local host; combined browser and MCP instructions in docs/browser-qa.md |
 
 ## Execution order
 
@@ -32,4 +32,6 @@ A single documented install procedure and packaged extension; all available auto
 
 ## Current state / handoff
 
-G00 complete. G01–G03 implemented. Latest code commit 9433f4d273283016ad3c6c3152a7bb764fc92d3f passed offline CI run 49695333323; QA artifact 16952072282 exists and is unexpired. Prior run 49695278062 also passed. First consolidated browser QA required per docs/browser-qa.md. Live Gemini selectors, attachment ingestion, Firefox loading and actual continuation behavior remain unverified. G04–G05 pending. Next: process the combined QA report, fix evidenced failures offline, then proceed to G04. No additional speculative QA requests.
+G00–G04 implemented. G01–G03 previously passed offline CI in run 49695333323. G04 adds a Linux Firefox native host, Node.js stdio MCP transport, allowlisted tools, explicit per-proposal approval, durable duplicate prevention and a bundled example server. The host uses a limited JSON Schema subset and denies unknown constraints. Offline regression passed 36 tests, including an isolated native registration/frame check and MCP read and fixed command checks. G05 packages and documents the combined release checks. CI for this candidate must pass before live testing.
+
+Live Gemini DOM behavior, upload ingestion and Firefox native messaging remain unverified. Next: verify candidate CI and artifact, then collect one combined report using docs/browser-qa.md and docs/local-mcp.md. Resolve evidenced failures offline where possible. Do not request repeated speculative QA. Release only after the gate is met.

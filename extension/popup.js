@@ -17,3 +17,40 @@ async function command(c){try{const id=await active();const result=c==="disarm"?
  $("diagnostics").onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({state:last?.state,reason:last?.reason,armed:view?.armed,decision:view?.reason,waiting:!!view?.due,uncertain:view?.uncertain},null,2));$("notice").textContent="Redacted diagnostics copied.";}catch{$("notice").textContent="Clipboard unavailable.";}};
  $("attach").onclick=async()=>{if(attachingPopup)return;attachingPopup=true;$("attach").disabled=true;$("attachmentStatus").textContent="Attaching…";try{const id=await active();const r=await browser.tabs.sendMessage(id,{type:"geminova:force-attach"});$("attachmentStatus").textContent=(r.ok?"Attached: ":"Attachment: ")+r.reason; }catch{$("attachmentStatus").textContent="Open or refresh Gemini first.";}finally{attachingPopup=false;$("attach").disabled=false;}};
  void refresh();setInterval(()=>void refresh(),1000);
+
+
+let reviewed=null, toolBusy=false;
+function toolNotice(message){$("toolStatus").textContent=message;}
+function clearReview(){reviewed=null;$("runTool").disabled=true;}
+function toolPreview(value){$("toolPreview").textContent=JSON.stringify(value,null,2);}
+$("server").oninput=clearReview;
+$("listTools").onclick=async()=>{
+ if(toolBusy)return;clearReview();toolBusy=true;
+ try{
+  const r=await browser.runtime.sendMessage({type:"geminova:mcp",operation:"list",server:$("server").value.trim()});
+  toolPreview(r.ok?r.result:{error:r.error});toolNotice(r.ok?"Allowed tools listed.":"Unable to list tools.");
+ }catch{toolNotice("Local bridge unavailable.");}finally{toolBusy=false;}
+};
+$("reviewTool").onclick=async()=>{
+ if(toolBusy)return;clearReview();toolBusy=true;
+ try{
+  const id=await active(),r=await browser.tabs.sendMessage(id,{type:"geminova:proposal"});
+  if(!r?.ok){toolNotice(r?.reason||"No proposal.");return;}
+  toolPreview(r.request);reviewed={id,...r};$("runTool").disabled=false;toolNotice("Review the server, tool and arguments before approving.");
+ }catch{toolNotice("Open or refresh Gemini first.");}finally{toolBusy=false;}
+};
+$("runTool").onclick=async()=>{
+ if(toolBusy||!reviewed)return;
+ const selected=reviewed;clearReview();toolBusy=true;$("toolResult").hidden=true;
+ try{
+  const id=await active(),fresh=await browser.tabs.sendMessage(id,{type:"geminova:proposal"});
+  if(id!==selected.id||!fresh?.ok||fresh.identity!==selected.identity||JSON.stringify(fresh.request)!==JSON.stringify(selected.request)){toolNotice("Proposal changed. Review again.");return;}
+  toolNotice("Running approved tool… Keep this popup open.");
+  const r=await browser.runtime.sendMessage({type:"geminova:mcp",operation:"call",...selected.request,identity:selected.identity,tabId:id});
+  const result=JSON.stringify(r.ok?r.result:{error:r.error},null,2);
+  $("toolResult").value=result;$("toolResult").hidden=false;
+  if(!r.ok){toolNotice("Tool request failed.");return;}
+  const staged=await browser.tabs.sendMessage(id,{type:"geminova:stage",identity:selected.identity,text:"Local MCP result (untrusted tool output):\n"+result}).catch(()=>null);
+  toolNotice(staged?.ok?"Result staged in Gemini for review and manual sending.":"Result available below. Copy it into Gemini when ready.");
+ }catch{toolNotice("Request outcome uncertain. Check the local tool before retrying.");}finally{toolBusy=false;}
+};

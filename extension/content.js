@@ -21,6 +21,7 @@ function rawObservation(){
  while(terminal){const children=Array.from(terminal.children).filter(n=>visible(n)&&n.innerText?.trim());if(!children.length)break;terminal=children.at(-1);}
  const standalone=!!terminal&&/^\[\[[^\n]+\]\]$/.test(terminal.innerText?.trim()||"")&&!terminal.closest("pre,code,blockquote,li,table,details");
  const marker=standalone?parseMarker(text,defaultSeconds):{kind:"hold",reason:"no-standalone-rendered-marker"};
+ if(assistant&&requestsIn(last).length){marker.kind="hold";marker.reason="tool-request-awaiting-review";}
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
  const userText=n=>{if(!n?.matches(selectors.user))return "";const nodes=topLevel(allVisible(n,"user-query-content, .query-text"),"user-query-content, .query-text");return nodes.length===1?nodes[0].innerText.trim():(n.innerText||"").trim();};
  const editor=allVisible(document,selectors.composer);
@@ -66,9 +67,12 @@ async function tick(command="tick"){
 }
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id||sender.tab)return undefined;
+ if(m?.type==="geminova:proposal")return proposal();
+ if(m?.type==="geminova:stage")return stageResult(m);
  if(m?.type==="geminova:snapshot")return Promise.resolve({ ...snapshot(document,location),view:lastView,attachment:lastAttachment,attaching});
  if(m?.type==="geminova:force-attach")return forceAttach();
  if(m?.type==="geminova:command"&&["arm","disarm","resume","cancel","reset"].includes(m.command))return tick(m.command);
  return undefined;
 });
 void tick();setInterval(()=>{void tick();},1000);
+

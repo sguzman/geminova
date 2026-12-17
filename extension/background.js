@@ -7,6 +7,27 @@ async function writeStore(s){await browser.storage.local.set({[storageKey]:s});}
 function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultSeconds:s.defaultSeconds,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight};}
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id)return undefined;
+ if(m?.type==="geminova:mcp"&&!sender.tab&&sender.url?.startsWith(browser.runtime.getURL(""))){
+  if(!["list","call"].includes(m.operation)||typeof m.server!=="string"||!/^[a-zA-Z0-9_-]{1,64}$/.test(m.server))return Promise.resolve({ok:false,error:"Invalid request"});
+  const request={operation:m.operation,server:m.server};
+  if(m.operation==="call"){
+   if(typeof m.identity!=="string"||!/^[a-f0-9]{64}$/.test(m.identity)||!Number.isInteger(m.tabId))return Promise.resolve({ok:false,error:"Missing approval"});
+   request.name=m.name;request.arguments=m.arguments;
+   return (async()=>{
+    const reserved=await serial(async()=>{
+     const proposal=await browser.tabs.sendMessage(m.tabId,{type:"geminova:proposal"}).catch(()=>null);
+     if(!proposal?.ok||proposal.identity!==m.identity||JSON.stringify(proposal.request)!==JSON.stringify({server:m.server,name:m.name,arguments:m.arguments}))return false;
+     const key="geminovaMcpJournalV1", entries=(await browser.storage.local.get(key))[key]||[];
+     if(entries.includes(m.identity))return false;
+     entries.push(m.identity);await browser.storage.local.set({[key]:entries.slice(-200)});return true;
+    });
+    if(!reserved)return {ok:false,error:"Proposal changed or already attempted"};
+    // A failed transport may still have executed the tool. Keep the reservation.
+    return await browser.runtime.sendNativeMessage("io.geminova.mcp",request).catch(()=>({ok:false,error:"Outcome uncertain; check the local tool"}));
+   })().catch(()=>({ok:false,error:"Local bridge unavailable"}));
+  }
+  return browser.runtime.sendNativeMessage("io.geminova.mcp",request).catch(()=>({ok:false,error:"Local bridge unavailable"}));
+ }
  if(m?.type==="geminova:tick"&&sender.tab&&sender.frameId===0&&sender.url?.startsWith("https://gemini.google.com/")){
   return serial(async()=>{
    const s=await readStore(),o=m.observation;
@@ -46,3 +67,4 @@ browser.commands.onCommand.addListener(async command=>{
   await browser.action.setBadgeBackgroundColor({tabId:tab.id,color:result?.ok?"#16774a":"#a15c0a"});
  }catch{}
 });
+
