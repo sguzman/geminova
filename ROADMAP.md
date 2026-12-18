@@ -39,3 +39,7 @@ Live Gemini DOM behavior, upload ingestion and Firefox native messaging remain u
 ### On-page HUD correction
 
 User reported that the previous build required opening the toolbar popup and continuation only reached step 1. Added a draggable, collapsible HUD with persistent position, controls, settings and MCP review. Added handling for rendered soft breaks and the first turn of a newly armed chat. Offline tests pass. Live Gemini behavior remains unverified. Install builds/geminova-0.1.1-temporary.xpi and refresh Gemini.
+
+### Composer correction
+
+User reported continuation stopping with composer-not-empty and Force Attach returning composer-unavailable. Version 0.1.2 resolves the rich editor or an unambiguous textbox, permits completed responses without an empty-state send button, and waits briefly for the send button after insertion. HUD Settings includes redacted diagnostics. Offline tests pass. Actual Gemini DOM and upload behavior remain unverified.

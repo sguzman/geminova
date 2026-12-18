@@ -21,28 +21,30 @@ function composerHasAttachments(doc){
  const chips='[data-test-id*="file-chip"], [data-test-id*="attachment-chip"], .attachment-chip, .file-chip, [class*="file-chip"], [class*="file-preview"], [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
  return composerFiles(doc).some(n=>n.files?.length>0)||allVisible(doc,chips).filter(outsideHistory).length>0;
 }
-function editorForAttachment(){const editors=allVisible(document,selectors.composer);return editors.length===1?editors[0]:null;}
+function editorForAttachment(){return resolveComposer(document);}
 function attachmentEvidence(filename,editor,path,draft,deadline){
  const sameComposer=editor.isConnected&&editorForAttachment()===editor&&location.pathname===path;
  const roots=allVisible(document,attachmentChipSelector+", [title], [aria-label]").filter(outsideHistory);
  const exact=n=>[n.getAttribute("title"),n.getAttribute("aria-label"),n.innerText?.trim()].some(v=>v===filename||v==="Remove "+filename||v==="Remove file "+filename||v==="Remove attachment "+filename);
  const filenameVisible=roots.some(exact);
  const busy=roots.some(n=>exact(n)&&(n.getAttribute("aria-busy")==="true"||!!n.closest('[aria-busy="true"]')||allVisible(n,'[role="progressbar"], [aria-busy="true"]').length>0))||allVisible(document,'[role="progressbar"], [aria-busy="true"]').some(n=>outsideHistory(n)&&!!n.closest(attachmentChipSelector));
- return {sameComposer,filenameVisible,busy,blocked:allVisible(document,selectors.alert).length>0||allVisible(document,selectors.stop).length>0,draftChanged:editor.innerText!==draft,expired:Date.now()>=deadline};
+ return {sameComposer,filenameVisible,busy,blocked:allVisible(document,selectors.alert).length>0||allVisible(document,selectors.stop).length>0,draftChanged:composerText(editor)!==draft,expired:Date.now()>=deadline};
 }
 let attaching=false,lastAttachment=null;
 async function forceAttach(){
  if(attaching||working)return {ok:false,reason:"extension-busy"};
- const editor=editorForAttachment(),path=location.pathname;
- if(location.origin!=="https://gemini.google.com"||!/^\/app(?:\/[^/]+)?\/?$/.test(path)||!editor||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return {ok:false,reason:"composer-unavailable"};
- const draft=editor.innerText;attaching=true;manual++;
- // All returned diagnostics omit clipboard contents.
  const finish=result=>{lastAttachment=result;return result;};
+ const editor=editorForAttachment(),path=location.pathname;
+ if(location.origin!=="https://gemini.google.com"||!/^\/app(?:\/[^/]+)?\/?$/.test(path))return finish({ok:false,reason:"unsupported-page"});
+ if(!editor)return finish({ok:false,reason:"composer-not-found-or-ambiguous"});
+ if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"site-busy-or-blocked"});
+ const draft=composerText(editor);attaching=true;manual++;
+ // All returned diagnostics omit clipboard contents.
  try{
   const text=await navigator.clipboard.readText();
   const spec=fileSpec(text,Date.now(),crypto.randomUUID().replace(/-/g,"").slice(0,12));
   if(!spec.ok)return finish(spec);
-  if(!editor.isConnected||editorForAttachment()!==editor||location.pathname!==path||editor.innerText!==draft||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"composer-changed"});
+  if(!editor.isConnected||editorForAttachment()!==editor||location.pathname!==path||composerText(editor)!==draft||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"composer-changed"});
   const inputs=composerFiles(document);
   const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name})));
   if(transport.kind==="hold")return finish({ok:false,reason:transport.reason});

@@ -41,7 +41,7 @@ function mountHud(api) {
  <details><summary>Settings</summary>
  <label>Default wait (seconds)<input id="seconds" type="number" min="1" max="86400"></label>
  <label>Continuation text<input id="text" maxlength="200"></label>
- <div class="row"><button id="save">Save</button></div></details>
+ <div class="row"><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></div></details>
  <details><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local"></label>
  <div class="row"><button id="list">List tools</button><button id="review">Review proposal</button></div>
@@ -69,6 +69,10 @@ function mountHud(api) {
  trusted("save",async()=>{
   const v=await api.message({type:"geminova:page-settings",seconds:Number($("seconds").value),text:$("text").value});
   view=v;notice("Settings saved.");await api.refresh();
+ });
+ trusted("diagnostics",async()=>{
+  await navigator.clipboard.writeText(JSON.stringify(api.diagnostics(),null,2));
+  notice("Redacted diagnostics copied.");
  });
  trusted("collapse",async()=>{collapsed=!collapsed;$("body").hidden=collapsed;$("collapse").textContent=collapsed?"+":"−";$("collapse").title=collapsed?"Expand HUD":"Minimize HUD";});
  const clearReview=()=>{reviewed=null;$("run").disabled=true;};

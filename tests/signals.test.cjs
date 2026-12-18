@@ -15,7 +15,7 @@ function makeFixture(options={}) {
       getClientRects(){return this.hidden?[]:[{}]},
       closest(s){if(s.includes("[hidden]"))return this.hidden?this:null;return this.matches(s)?this:this.parentElement?.closest(s)||null;},
       matches(s){return s===selectors[this.kind]||s===selectors.assistant+","+selectors.user&&["assistant","user"].includes(this.kind);},
-      getAttribute(k){return opts.attrs?.[k]??(k==="contenteditable"&&kind==="composer"?"true":null)},
+      getAttribute(k){return opts.attrs?.[k]??(kind==="composer"?(k==="contenteditable"?"true":k==="role"?"textbox":null):null)},
       querySelectorAll(s){return this.children.filter(c=>c.matches(s))}
     };
     if(opts.parent)opts.parent.children.push(n);
@@ -157,13 +157,13 @@ const cases=[
     "unknown"
   ],
   [
-    "missing send",
+    "completed response before send button appears",
     {
       "noSend": true,
       "assistant": true,
       "feedback": true
     },
-    "unknown"
+    "completed"
   ],
   [
     "unsupported route",

@@ -28,9 +28,9 @@ async function stageResult(m) {
   if(await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))!==m.identity)return {ok:false};
   const now=rawObservation();
   if(!unchanged(raw,now))return {ok:false};
-  const editors=allVisible(document,selectors.composer);
-  if(editors.length!==1)return {ok:false};
-  editors[0].focus();
+  const editor=resolveComposer(document);
+  if(!editor)return {ok:false};
+  editor.focus();
   internalEdit=true;
   try{return {ok:document.execCommand("insertText",false,m.text)};}finally{internalEdit=false;}
 }

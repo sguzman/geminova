@@ -1,8 +1,8 @@
 "use strict";
 // Pure signal classification and provisional Gemini DOM adapter.
 const selectors = Object.freeze({
-  "composer": "rich-textarea [contenteditable=\"true\"], div.ql-editor[contenteditable=\"true\"]",
-  "send": "button.send-button, button[aria-label=\"Send message\"], button[data-test-id=\"send-button\"]",
+  "composer": "[contenteditable], textarea",
+  "send": "button.send-button, button[aria-label=\"Send message\"], button[aria-label=\"Send prompt\"], button[title=\"Send message\"], button[data-test-id=\"send-button\"]",
   "stop": "button.stop-button, button[aria-label=\"Stop response\"], button[aria-label=\"Stop generating\"], button[data-test-id=\"stop-button\"]",
   "assistant": "model-response",
   "user": "user-query",
@@ -16,7 +16,7 @@ function classify(e) {
   if (e.blocked) return {state:"blocked",reason:e.blocked};
   if (e.stop || e.busy) return {state:"generating",reason:e.stop?"stop-control":"busy-indicator"};
   if (e.ambiguous) return {state:"unknown",reason:"ambiguous-controls"};
-  if (!e.composer || !e.send) return {state:"unknown",reason:"composer-not-ready"};
+  if (!e.composer) return {state:"unknown",reason:"composer-not-ready"};
   if (e.latest==="assistant" && e.feedback && e.responseText && !e.responseBusy)
     return {state:"completed",reason:"latest-response-feedback"};
   if (e.latest==="none") return {state:"idle",reason:"empty-conversation"};
@@ -44,23 +44,55 @@ function standaloneRenderedMarker(text, terminalText) {
   return /^\[\[[^\n]+\]\]$/.test(marker)&&lastLine(terminalText)===marker;
 }
 
+function composerText(node) {
+  return node?.tagName==="TEXTAREA"?node.value:node?.innerText||"";
+}
+// Prefer Gemini's rich editor. Generic textboxes must be unambiguous.
+function composerCandidates(doc) {
+  return allVisible(doc,selectors.composer).filter(n=>{
+    const editable=n.getAttribute("contenteditable");
+    const enabled=n.tagName==="TEXTAREA"||["","true","plaintext-only"].includes(editable);
+    const plausible=n.tagName==="TEXTAREA"||n.getAttribute("role")==="textbox"||
+      !!n.closest("rich-textarea")||!!n.classList?.contains("ql-editor");
+    return enabled&&plausible&&!n.disabled&&!n.readOnly&&n.getAttribute("aria-disabled")!=="true"&&
+      !n.closest(selectors.assistant+","+selectors.user+",[role='dialog'],[role='search']")&&
+      !n.parentElement?.closest("[contenteditable='true'],[contenteditable='plaintext-only']")&&
+      !/search/i.test((n.getAttribute("aria-label")||"")+" "+(n.getAttribute("placeholder")||""));
+  }).map(node=>({node,score:node.closest("rich-textarea")?100:node.classList?.contains("ql-editor")?90:
+      node.getAttribute("role")==="textbox"?50:node.tagName==="TEXTAREA"?40:30}));
+}
+function resolveComposer(doc) {
+  const candidates=composerCandidates(doc);
+  const best=Math.max(...candidates.map(c=>c.score));
+  const winners=candidates.filter(c=>c.score===best);
+  return winners.length===1?winners[0].node:null;
+}
+function sendButtons(doc) {
+  return allVisible(doc,selectors.send).filter(n=>!n.closest(selectors.assistant+","+selectors.user));
+}
+function composerDiagnostics(doc) {
+  return {candidates:composerCandidates(doc).map(({node,score})=>({tag:node.tagName,
+    role:node.getAttribute("role")==="textbox"?"textbox":"other",
+    editable:node.getAttribute("contenteditable")||"none",rich:!!node.closest("rich-textarea"),score})),
+    resolved:!!resolveComposer(doc),sendCount:sendButtons(doc).length,stopCount:allVisible(doc,selectors.stop).length};
+}
+
 function collectEvidence(doc, loc) {
   const supported=loc.origin==="https://gemini.google.com" && /^\/app(?:\/[^/]+)?\/?$/.test(loc.pathname);
   if (!supported) return {supported:false};
-  const editors=allVisible(doc,selectors.composer), sends=allVisible(doc,selectors.send);
+  const editor=resolveComposer(doc), sends=sendButtons(doc);
   const stops=allVisible(doc,selectors.stop);
-  const editorsReady=editors.filter(n=>n.getAttribute("contenteditable")==="true" && n.getAttribute("aria-disabled")!=="true");
   const turns=topLevel(allVisible(doc,selectors.assistant+","+selectors.user),selectors.assistant+","+selectors.user);
   const last=turns.at(-1);
   const assistant=!!last?.matches(selectors.assistant);
   const alert=allVisible(doc,selectors.alert).length>0;
-  const login=!editors.length && allVisible(doc,selectors.signIn).length>0;
+  const login=!editor && allVisible(doc,selectors.signIn).length>0;
   const responseBusy=assistant && (last.getAttribute("aria-busy")==="true" || allVisible(last,selectors.busy).length>0);
-  const draft=editorsReady.length===1?!!(editorsReady[0].innerText||"").replace(/[\u200b\u200c\u200d\ufeff]/g,"").trim():null;
+  const draft=editor?!!composerText(editor).replace(/[\u200b\u200c\u200d\ufeff]/g,"").trim():null;
   return {
     supported, blocked:alert?"visible-alert-or-dialog":login?"sign-in-required":null,
-    stop:stops.length>0, busy:!!responseBusy, ambiguous:editorsReady.length>1||sends.length>1,
-    composer:editorsReady.length===1, send:sends.length===1,
+    stop:stops.length>0, busy:!!responseBusy, ambiguous:(!editor&&composerCandidates(doc).length>1)||sends.length>1,
+    composer:!!editor, send:sends.length===1,
     sendEnabled:sends.length===1&&!sends[0].disabled&&sends[0].getAttribute("aria-disabled")!=="true",
     latest:last?(assistant?"assistant":"user"):"none",
     feedback:assistant&&allVisible(last,selectors.feedback).length>0,
