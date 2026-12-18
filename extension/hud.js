@@ -46,13 +46,13 @@ function mountHud(api) {
  <div class="row"><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></div></details>
  <details><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
- <div class="row"><button id="list">List tools</button><button id="review">Review proposal</button></div>
+ <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
  <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
  const $=id=>root.getElementById(id);
- let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null;
+ let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null,listed=null;
  const notice=s=>{$("notice").textContent=s;};
  const trusted=(id,fn)=>$(id).addEventListener("click",e=>{if(e.isTrusted)void fn(e).catch(()=>notice("Action failed. Check the current state."));});
  function update(v,state) {
@@ -79,12 +79,23 @@ function mountHud(api) {
  });
  trusted("collapse",async()=>{collapsed=!collapsed;$("body").hidden=collapsed;$("collapse").textContent=collapsed?"+":"−";$("collapse").title=collapsed?"Expand HUD":"Minimize HUD";});
  const clearReview=()=>{reviewed=null;$("run").disabled=true;};
- $("server").addEventListener("input",clearReview);
+ $("server").addEventListener("input",()=>{clearReview();listed=null;$("copySchemas").disabled=true;});
  const preview=x=>{$("preview").textContent=JSON.stringify(x,null,2);};
  trusted("list",async()=>{
   if(toolBusy)return;clearReview();toolBusy=true;
-  try{const r=await api.message({type:"geminova:page-mcp",operation:"list",server:$("server").value.trim()});preview(r.ok?r.result:r.error);}
-  finally{toolBusy=false;}
+  const server=$("server").value.trim();listed=null;$("copySchemas").disabled=true;
+  try{
+   const r=await api.message({type:"geminova:page-mcp",operation:"list",server});
+   preview(r.ok?r.result:r.error);
+   if(r.ok&&Array.isArray(r.result)&&$("server").value.trim()===server){
+    listed={server,tools:r.result};$("copySchemas").disabled=false;notice("Tools listed. Copy schemas to share them with Gemini.");
+   }else if(!r.ok)notice("Unable to list tools. Check the local MCP installation.");
+  }finally{toolBusy=false;}
+ });
+ trusted("copySchemas",async()=>{
+  if(!listed||listed.server!==$("server").value.trim())return;
+  await navigator.clipboard.writeText(JSON.stringify(listed,null,2));
+  notice("Schemas copied. Paste them into Gemini if needed.");
  });
  trusted("review",async()=>{
   if(toolBusy)return;clearReview();

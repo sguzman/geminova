@@ -1,3 +1,10 @@
+# Current work — 0.2.1
+
+- [x] Add explicit built-in tool schemas and invocation examples to Gemini instructions.
+- [x] Add Copy schemas to the HUD after tool discovery.
+- [x] Use the same latest-response selection for MCP proposal review and signals.
+- [ ] Confirm Firefox native messaging and proposal approval in a live Gemini chat.
+
 # Current work — 0.2.0
 
 - [x] Millisecond default wait and configurable maximum random delay, sampled once per turn.

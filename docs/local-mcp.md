@@ -10,12 +10,18 @@ For an older registration, run `node host/install.cjs remove` using the original
 
 ## Try the tools
 
-In the HUD, open Local MCP, enter the installed server name and select List tools. The built-in tools are `hello` with empty arguments and `local_time` with an optional `timeZone` such as `America/Mexico_City`. Without it, the host's local timezone is used.
+In the HUD, open Local MCP, enter the installed server name and select List tools. Select Copy schemas to copy the discovered server and tool schemas for pasting into Gemini. The built-in tools are `hello` with empty arguments and `local_time` with an optional `timeZone` such as `America/Mexico_City`. Without it, the host's local timezone is used.
 
-Ask Gemini to propose one call in a JSON code block, for example
+Paste the [Gemini custom instructions](gemini-custom-instructions.md) into Instructions for Gemini. Then ask Gemini to propose hello. It should return one JSON code block followed by a standalone [[QA_REQUIRED]] line. For example
 
 ```json
 {"geminova_tool":{"server":"local","name":"hello","arguments":{}}}
+```
+
+For time, ask for local_time in America/Mexico_City. The proposal should contain
+
+```json
+{"geminova_tool":{"server":"local","name":"local_time","arguments":{"timeZone":"America/Mexico_City"}}}
 ```
 
 Select Review proposal, inspect the arguments and select Approve and run. A result is staged for manual sending if the same conversation has an empty composer. Otherwise copy the result from the HUD. A proposal cannot be executed twice. After an uncertain outcome, inspect the local tool before requesting another proposal.

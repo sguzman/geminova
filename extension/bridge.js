@@ -16,8 +16,10 @@ function requestsIn(last) {
 async function proposal() {
   const raw=rawObservation();
   if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
-  const turns=topLevel(allVisible(document,selectors.assistant+","+selectors.user),selectors.assistant+","+selectors.user);
-  const requests=requestsIn(turns.at(-1));
+  // Use the same latest-response selection as the signal adapter, including
+  // Gemini layouts where the assistant turn is found through the fallback.
+  const {last}=conversationStructure(document);
+  const requests=requestsIn(last);
   if(requests.length!==1)return {ok:false,reason:"Expected one tool request in the latest response"};
   return {ok:true,request:requests[0],identity:await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))};
 }
