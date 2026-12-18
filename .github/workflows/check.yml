@@ -22,12 +22,14 @@ jobs:
         run: |
           mkdir -p dist
           cd extension
-          zip -q -r ../dist/geminova-qa.zip .
+          zip -q -r ../dist/geminova-temporary.xpi .
+          unzip -t ../dist/geminova-temporary.xpi
+          unzip -p ../dist/geminova-temporary.xpi manifest.json | node -e 'JSON.parse(require("node:fs").readFileSync(0,"utf8"))'
           cd ../dist
           cd ..
           zip -q -r dist/geminova-local-mcp.zip host docs/local-mcp.md
           cd dist
-          sha256sum geminova-qa.zip geminova-local-mcp.zip > SHA256SUMS
+          sha256sum geminova-temporary.xpi geminova-local-mcp.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: geminova-qa
