@@ -29,7 +29,28 @@ function validate(schema, value, depth = 0) {
   return true;
 }
 
+async function protocol(send,config,operation,params,requestedVersion="2024-11-05"){
+  const init = await send("initialize", { protocolVersion: requestedVersion, capabilities: {}, clientInfo: { name: "geminova", version: "0.2.1" } });
+  if (!["2024-11-05", "2025-03-26", "2025-06-18"].includes(init?.protocolVersion)) throw Error("Unsupported MCP version");
+  await send("notifications/initialized", {}, true, init.protocolVersion);
+  const tools = []; let cursor;
+  do {
+    const page = await send("tools/list", cursor ? { cursor } : {});
+    if (!Array.isArray(page?.tools) || tools.length + page.tools.length > 256) throw Error("Invalid tool list");
+    tools.push(...page.tools); cursor = page.nextCursor;
+    if (cursor && typeof cursor !== "string") throw Error("Invalid cursor");
+  } while (cursor && tools.length < 256);
+  if (cursor) throw Error("Tool list limit");
+  const allowed = new Set(Array.isArray(config.allow) ? config.allow : []);
+  const visible = tools.filter(t => typeof t?.name === "string" && allowed.has(t.name) && t.inputSchema?.type === "object");
+  if (operation === "list") return visible;
+  if (operation !== "call") throw Error("Unknown operation");
+  const tool = visible.find(t => t.name === params.name);
+  if (!tool || !validate(tool.inputSchema, params.arguments)) throw Error("Tool denied or arguments invalid");
+  return await send("tools/call", { name: tool.name, arguments: params.arguments });
+}
 async function session(config, operation, params = {}) {
+  if (config?.url) return require("./http-mcp.cjs").httpSession(config,operation,params,protocol);
   if (!config || typeof config.command !== "string" || !Array.isArray(config.args) || !config.args.every(x => typeof x === "string")) throw Error("Invalid server configuration");
   const child = spawn(config.command, config.args, { shell: false, stdio: ["pipe", "pipe", "ignore"], env: process.env });
   let seq = 0, buffer = "", bytes = 0, ended = false;
@@ -65,28 +86,9 @@ async function session(config, operation, params = {}) {
   let timer;
   try {
     return await Promise.race([
-      (async () => {
-        const init = await send("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "geminova", version: "0.1.0" } });
-        if (!["2024-11-05", "2025-03-26", "2025-06-18"].includes(init?.protocolVersion)) throw Error("Unsupported MCP version");
-        await send("notifications/initialized", {}, true);
-        const tools = []; let cursor;
-        do {
-          const page = await send("tools/list", cursor ? { cursor } : {});
-          if (!Array.isArray(page?.tools) || tools.length + page.tools.length > 256) throw Error("Invalid tool list");
-          tools.push(...page.tools); cursor = page.nextCursor;
-          if (cursor && typeof cursor !== "string") throw Error("Invalid cursor");
-        } while (cursor && tools.length < 256);
-        if (cursor) throw Error("Tool list limit");
-        const allowed = new Set(Array.isArray(config.allow) ? config.allow : []);
-        const visible = tools.filter(t => typeof t?.name === "string" && allowed.has(t.name) && t.inputSchema?.type === "object");
-        if (operation === "list") return visible;
-        if (operation !== "call") throw Error("Unknown operation");
-        const tool = visible.find(t => t.name === params.name);
-        if (!tool || !validate(tool.inputSchema, params.arguments)) throw Error("Tool denied or arguments invalid");
-        return await send("tools/call", { name: tool.name, arguments: params.arguments });
-      })(),
+      protocol(send,config,operation,params),
       new Promise((_, reject) => { timer = setTimeout(() => reject(Error("MCP timeout")), 30000); })
     ]);
   } finally { clearTimeout(timer); fail(); child.kill(); }
 }
-module.exports = { validate, session, MAX };
+module.exports = { validate, session, protocol, MAX };

@@ -1,45 +1,55 @@
-# Local MCP
+# Local MCP with Nix
 
-The optional Linux host uses Firefox native messaging and Node.js 22+. Local server processes run with your user permissions. Tool calls require an allowlist and explicit approval in the HUD. The browser never receives server commands.
+On Linux with Nix flakes enabled, run
 
-## Install
-
-Keep the checkout or extracted host archive in a permanent directory. From its root run `node host/install.cjs`. The installer registers the native host and adds a built-in server named `local` if that name is free. If it is occupied, the installer uses `geminova_builtin` when available. It prints the server name and preserves existing configurations. It refuses to overwrite an existing native registration.
-
-For an older registration, run `node host/install.cjs remove` using the original installation, then install from the new permanent directory. Removal retains server configuration. Check that any retained absolute paths still point to the intended checkout. To unregister, run the same remove command.
-
-## Try the tools
-
-In the HUD, open Local MCP, enter the installed server name and select List tools. Select Copy schemas to copy the discovered server and tool schemas for pasting into Gemini. The built-in tools are `hello` with empty arguments and `local_time` with an optional `timeZone` such as `America/Mexico_City`. Without it, the host's local timezone is used.
-
-Paste the [Gemini custom instructions](gemini-custom-instructions.md) into Instructions for Gemini. Then ask Gemini to propose hello. It should return one JSON code block followed by a standalone [[QA_REQUIRED]] line. For example
-
-```json
-{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}
+```sh
+nix run github:sguzman/geminova
 ```
 
-For time, ask for local_time in America/Mexico_City. The proposal should contain
+This builds the bridge, registers it with Firefox for your user, creates a Nix GC root, and tests discovery of `hello` and `local_time`. No daemon needs to stay running. Firefox starts the native bridge when Geminova requests a tool. The command replaces an earlier Geminova registration when it recognizes it and preserves server configuration.
 
-```json
-{"geminova_tool":{"server":"local","name":"local_time","arguments":{"timeZone":"America/Mexico_City"}}}
+Refresh Gemini with Geminova 0.2.1 loaded. Open **Local MCP** in the HUD, enter the server name printed by the command, and select **List tools**. The default is `local`. If that name already belongs to another configured server, the built-ins use `geminova_builtin`.
+
+Ask Gemini to propose `hello`. Select **Review proposal**, inspect it, and select **Approve and run**. The result is staged for manual sending. Try `local_time` with an optional `timeZone` such as `America/Mexico_City`. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+
+## Commands
+
+```sh
+nix run github:sguzman/geminova -- status
+nix run github:sguzman/geminova -- test
+nix run github:sguzman/geminova -- remove
 ```
 
-Select Review proposal, inspect the arguments and select Approve and run. A result is staged for manual sending if the same conversation has an empty composer. Otherwise copy the result from the HUD. A proposal cannot be executed twice. After an uncertain outcome, inspect the local tool before requesting another proposal.
+Status and test check registration and built-in discovery locally. Remove unregisters Geminova and removes its GC roots. It retains your server configuration.
 
-## Add a server
+## Existing MCP servers
 
-Edit `~/.config/geminova/servers.json`. Add a named entry under `servers` with an absolute `command`, an `args` array and an explicit `allow` array of tool names. For example, the optional bundled file reader can be configured with
+Geminova is the Firefox-to-MCP bridge. It launches configured stdio servers on demand and can connect to already-running **Streamable HTTP** MCP servers on loopback. It does not start or manage those HTTP services. A running stdio process cannot be attached to via its existing pipes. Configure its command so the bridge can start a new instance, or expose an MCP HTTP endpoint.
 
-```json
-{
-  "servers": {
-    "files": {
-      "command": "/usr/bin/node",
-      "args": ["/absolute/path/to/geminova/host/example-server.cjs", "/absolute/path/to/test-directory"],
-      "allow": ["read_text", "node_version"]
-    }
-  }
+For declarative configuration, the flake exports `lib.mkServerConfig`. In your own Nix configuration, with Geminova as a flake input, create a package like
+
+```nix
+geminova.lib.mkServerConfig pkgs {
+  research = {
+    url = "http://127.0.0.1:8765/mcp";
+    allow = [ "search" ];
+  };
+  files = {
+    command = "${pkgs.nodejs_22}/bin/node";
+    args = [ "/absolute/path/to/your/mcp-server.cjs" ];
+    allow = [ "read_text" ];
+  };
 }
 ```
 
-Merge entries into your existing configuration. The example reads files up to 16 KiB under the specified root and runs Node with a fixed version argument. Unknown schema constraints are rejected. Each request starts the configured stdio server. Actual Firefox native messaging requires a live check.
+Build that file and point the bridge at its absolute store path using
+
+```sh
+nix run github:sguzman/geminova -- --config /nix/store/your-config-path
+```
+
+The config path is remembered and store-backed configs are rooted. Alternatively, edit `~/.config/geminova/servers.json` using the same JSON structure. Servers require an explicit `allow` list. Use the actual tool names exposed by each server. HTTP URLs must use loopback, and redirects are rejected. Optional `headersFromEnv` maps header names to environment variable names. Ensure the Firefox process receives those variables. Keep secrets out of Nix store files.
+
+Only approved proposals run. Tool arguments are checked against the server's schema using the supported subset. Unknown constraints deny calls. Each proposal can run once. If the outcome is uncertain, check the server before requesting another proposal.
+
+Firefox installations confined by a sandbox may need native-messaging integration from their packaging system. The Nix command registers the standard Linux Firefox user manifest under `~/.mozilla/native-messaging-hosts`.

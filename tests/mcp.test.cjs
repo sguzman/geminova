@@ -40,7 +40,7 @@ test("native frame and Linux registration use isolated home", { skip: process.pl
   const fs = require("node:fs"), os = require("node:os");
   const { spawnSync } = require("node:child_process");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "geminova-home-"));
-  const env = { ...process.env, HOME: home };
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home,".config"), XDG_STATE_HOME: path.join(home,".local/state") };
   try {
     const install = path.join(__dirname, "../host/install.cjs");
     const run = (...args) => spawnSync(process.execPath, [install, ...args], { env, encoding: "utf8" });

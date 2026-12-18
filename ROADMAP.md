@@ -1,3 +1,15 @@
+# Current work — Nix MCP bridge
+
+- [x] Add Nix package and default `nix run` registration with persistent GC roots.
+- [x] Automatically expose hello and local_time without a separate host installation.
+- [x] Support configured stdio and loopback Streamable HTTP MCP servers.
+- [x] Add declarative server configuration helper and document registration and removal.
+- [x] Test registration in an isolated home, MCP discovery, HTTP protocol and allowlists with Node fixtures.
+- [ ] Verify the actual Nix build and registration on a Nix system.
+- [ ] Confirm Firefox List tools and approved calls in the user's Gemini session.
+
+The development environment has no Nix executable. The registration test uses a simulated nix-store, and HTTP tests use a mock transport. The user reported List tools failed with the previous manually installed host. Run `nix run github:sguzman/geminova` for the new registration, then refresh Gemini and list tools. See docs/local-mcp.md.
+
 # Current work — 0.2.1
 
 - [x] Add explicit built-in tool schemas and invocation examples to Gemini instructions.

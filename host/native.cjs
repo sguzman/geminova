@@ -1,12 +1,9 @@
 "use strict";
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const { session, MAX } = require("./mcp.cjs");
-const configPath = path.join(os.homedir(), ".config", "geminova", "servers.json");
+const {loadServers} = require("./config.cjs");
 async function handle(message) {
   if (!message || !["list", "call"].includes(message.operation) || typeof message.server !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(message.server)) throw Error("Invalid request");
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  const config = loadServers();
   if (!config.servers || !Object.hasOwn(config.servers, message.server)) throw Error("Server not configured");
   const result = await session(config.servers[message.server], message.operation, message);
   return { ok: true, result };

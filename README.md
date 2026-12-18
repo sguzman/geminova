@@ -2,18 +2,24 @@
 
 Standalone Firefox extension for Gemini automation and local MCP integration.
 
-## Install
+## Firefox
 
-Download [geminova-0.2.1-temporary.xpi](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.2.1-temporary.xpi). Open Firefox **about:debugging → This Firefox → Load Temporary Add-on** and select the XPI. Refresh Gemini. The temporary installation ends when Firefox restarts.
+Load [geminova-0.2.1-temporary.xpi](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.2.1-temporary.xpi) through **about:debugging → This Firefox → Load Temporary Add-on**. Refresh Gemini. The temporary installation ends when Firefox restarts.
+
+## Local MCP
+
+On Linux with Nix flakes enabled, run
+
+```sh
+nix run github:sguzman/geminova
+```
+
+The command registers the native bridge and verifies built-in `hello` and `local_time` discovery. No background service needs to be left running. Open **Local MCP** in the HUD and select **List tools**.
+
+[Local MCP configuration](docs/local-mcp.md) covers existing servers, declarative Nix configuration and removal. [Paste-ready Gemini instructions](docs/gemini-custom-instructions.md) describe tool proposals and status markers.
 
 ## Controls
 
-- The movable on-page HUD arms Auto Continue and shows its state.
-- Settings use milliseconds. The default wait is 300 ms, followed by a random extra delay from 0 to 5000 ms. Set the random maximum to 0 to disable jitter.
-- Dry Run stages the continuation text without submitting it. Clear the draft before continuing.
-- Force Attach uses the button or **Alt+R** to attach clipboard text as a file. Clipboard access happens only on request.
-- Local MCP supports reviewed calls. The optional Linux host includes hello and local_time tools.
+The movable HUD provides Auto Continue, Force Attach with Alt+R, and Local MCP review. Wait settings use milliseconds. Dry Run stages continuation text without sending.
 
-[Paste-ready Gemini custom instructions](docs/gemini-custom-instructions.md) · [Local MCP installation](docs/local-mcp.md) · [Roadmap](ROADMAP.md)
-
-Run offline checks with `node --test tests/*.test.cjs` using Node.js 22 or newer. No npm dependencies are required. Live Gemini uploads and Firefox native messaging still need verification.
+Run offline checks with `node --test tests/*.test.cjs` or `nix flake check`. [Roadmap](ROADMAP.md) records verification and pending live checks.
