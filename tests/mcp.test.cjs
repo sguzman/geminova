@@ -58,3 +58,15 @@ test("native frame and Linux registration use isolated home", { skip: process.pl
     assert.equal(fs.existsSync(manifest), false);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+test("default tools work over MCP and respect timezone validation",async()=>{
+ const cfg={command:process.execPath,args:[path.join(__dirname,"../host/builtin-server.cjs")],allow:["hello","local_time"]};
+ const tools=await session(cfg,"list");
+ assert.deepEqual(tools.map(t=>t.name),["hello","local_time"]);
+ assert.equal((await session(cfg,"call",{name:"hello",arguments:{}})).content[0].text,"hello");
+ const time=JSON.parse((await session(cfg,"call",{name:"local_time",arguments:{timeZone:"America/Mexico_City"}})).content[0].text);
+ assert.equal(time.timeZone,"America/Mexico_City");assert.ok(Number.isFinite(Date.parse(time.utc)));
+ const local=JSON.parse((await session(cfg,"call",{name:"local_time",arguments:{}})).content[0].text);
+ assert.ok(local.timeZone&&local.local);
+ await assert.rejects(session(cfg,"call",{name:"local_time",arguments:{timeZone:"Not/A_Zone"}}));
+ await assert.rejects(session(cfg,"call",{name:"hello",arguments:{extra:true}}));
+});

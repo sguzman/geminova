@@ -4,6 +4,12 @@ let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSec
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
  if(!e.isTrusted||internalEdit||e.composedPath().includes(hud?.host))return;
+ if(type==="keydown"&&e.key.toLowerCase()==="r"&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.getModifierState("AltGraph")){
+  if(e.repeat)return;
+  e.preventDefault();e.stopPropagation();
+  void forceAttach().then(r=>hud?.notice((r.ok?"Attached: ":"Attachment: ")+r.reason));
+  return;
+ }
  const target=e.target;
  const editor=resolveComposer(document);
  if(type==="input"&&ownedDraft&&Date.now()<ownedDraft.until&&editor&&
@@ -46,6 +52,8 @@ async function submit(grant,before){
  if(attaching)return false;
  const now=rawObservation();
  if(!unchanged(before,now)||now.state!=="completed"||!now.ready||now.conversation!==grant.conversation||!["continue","wait"].includes(now.marker.kind))return false;
+ const initialStore=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+ if(!initialStore?.armed||initialStore.journal?.[grant.identity]?.status!=="reserved")return false;
  let editor=resolveComposer(document);if(!editor)return false;
  editor.focus();
  if(rawObservation().manual!==before.manual||rawObservation().draft!==false)return false;
@@ -54,6 +62,12 @@ async function submit(grant,before){
  setTimeout(()=>{if(ownedDraft===ownership)ownedDraft=null;},3100);
  let inserted=false;internalEdit=true;try{inserted=document.execCommand("insertText",false,grant.text);}finally{internalEdit=false;}if(!inserted)return false;
  lastDispatch="draft-inserted";
+ // Dry run ends after insertion, before either dispatch path can execute.
+ const stageIfDry=async()=>{
+  const s=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+  if(s?.dryRun===true){lastDispatch="dry-run-staged";return true;}return false;
+ };
+ if(await stageIfDry())return "staged";
  const expected={conversation:grant.conversation,count:before.count,text:before.text,textToSend:grant.text};
  const check=()=>{
   const current=rawObservation(),active=resolveComposer(document);
@@ -73,6 +87,7 @@ async function submit(grant,before){
    const button=resolveSendControl(editor,controls);
    if(button){
     const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+    if(store?.dryRun===true){lastDispatch="dry-run-staged";return "staged";}
     const final=check();
     if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||!final.editor||
      resolveSendControl(final.editor,controls)!==button||!buttonEnabled(button)){lastDispatch=final.reason||"dispatch-recheck-held";return false;}
@@ -82,7 +97,9 @@ async function submit(grant,before){
   await new Promise(r=>setTimeout(r,100));
  }
  // Try the composer's own Enter handler once when no send control is identifiable.
- const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1,final=check();
+ const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+ if(store?.dryRun===true){lastDispatch="dry-run-staged";return "staged";}
+ const final=check();
  if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||!final.editor){lastDispatch=final.reason||"dispatch-recheck-held";return false;}
  final.editor.focus();
  const recheck=check();
@@ -98,7 +115,7 @@ async function tick(command="tick"){
   hudState=raw.state;
   const answer=await browser.runtime.sendMessage({type:"geminova:tick",observation:safe,command,expectedDigest,expectedText});
   if(answer?.view){
-   lastView=answer.view;expectedText=lastView.continuationText;defaultSeconds=lastView.defaultSeconds;
+   lastView=answer.view;expectedText=lastView.continuationText;
    if(["click-attempted","enter-attempted"].includes(lastDispatch)&&lastView.acknowledged){
     lastDispatch="acknowledged";hud?.notice("Submission acknowledged.");
    }
@@ -108,7 +125,10 @@ async function tick(command="tick"){
    const stored=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
    if(stored?.armed&&stored.journal?.[answer.identity]?.status==="reserved"&&stored.continuationText===answer.text){
     const sent=await submit(answer,raw);
-    if(!sent){
+    if(sent==="staged"){
+     await browser.runtime.sendMessage({type:"geminova:dry-run-staged",identity:answer.identity});
+     hud?.notice("Dry run: Continue staged, never sent.");
+    }else if(!sent){
      await browser.runtime.sendMessage({type:"geminova:dispatch-not-attempted",identity:answer.identity});
      hud?.notice("Send held: "+lastDispatch+". Check the draft.");
     }else hud?.notice("Submission attempted. Waiting for Gemini.");

@@ -23,6 +23,12 @@ if (process.argv[2] === "remove") {
   fs.writeFileSync(wrapper, "#!/bin/sh\nexec " + quote(process.execPath) + " " + quote(path.join(__dirname, "native.cjs")) + "\n", { mode: 0o700, flag: "wx" });
   fs.writeFileSync(manifest, JSON.stringify({ name: "io.geminova.mcp", description: "Geminova local MCP bridge", path: wrapper, type: "stdio", allowed_extensions: ["geminova@sguzman.github.io"] }, null, 2), { flag: "wx" });
   const config = path.join(state, "servers.json");
-  if (!fs.existsSync(config)) fs.writeFileSync(config, '{\n  "servers": {}\n}\n', { mode: 0o600, flag: "wx" });
-  console.log("Registered Geminova. Configure allowed servers in " + config);
+  const settings=fs.existsSync(config)?JSON.parse(fs.readFileSync(config,"utf8")):{servers:{}};
+  if(!settings.servers||typeof settings.servers!=="object"||Array.isArray(settings.servers))throw Error("Invalid server configuration");
+  const builtinName=Object.hasOwn(settings.servers,"local")?"geminova_builtin":"local";
+  if(!Object.hasOwn(settings.servers,builtinName)){
+    settings.servers[builtinName]={command:process.execPath,args:[path.join(__dirname,"builtin-server.cjs")],allow:["hello","local_time"]};
+    fs.writeFileSync(config,JSON.stringify(settings,null,2)+"\n",{mode:0o600});
+  }
+  console.log("Registered Geminova. Built-in server name: "+builtinName+". Configuration: "+config);
 }

@@ -17,7 +17,7 @@ Recognize only a standalone, final status marker in the latest completed assista
 | [[BLOCKED]] | Hold; report blocked |
 | [[CONTEXT_LIMIT]] | Hold for handoff to new conversation |
 
-Intervals must be positive integers with s, m, h, 1 second through 24 hours. Invalid values hold rather than silently retry. Default retry interval configurable (initial proposed default 5 minutes). Use absolute deadline timestamps across reloads, not a chain of untracked timers. On a resumed overdue timer, revalidate the originating conversation/turn and current readiness; do not send a burst of missed retries.
+Intervals must be positive integers with s, m, h, 1 second through 24 hours. Invalid values hold rather than silently retry. The default wait is configurable in milliseconds (300 ms initially). Continue and bare WAITING use this base. Explicit WAITING intervals use their specified duration. A single random delay from 0 to the configured maximum (5000 ms initially) is added after the base and retained with the deadline. Dry Run stages text without submitting. Use absolute deadline timestamps across reloads, not a chain of untracked timers. On a resumed overdue timer, revalidate the originating conversation/turn and current readiness; do not send a burst of missed retries.
 
 Recognize [[REASONING: MEDIUM]], [[REASONING: HIGH]], [[REASONING: KEEP]] and optional [[MILESTONE]]. Initially show reasoning recommendation as metadata; only automate a Gemini reasoning/model control if a reliable, safe, user-approved mapping exists. Do not assert feature parity for unsupported controls.
 

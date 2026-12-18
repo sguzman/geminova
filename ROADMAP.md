@@ -1,3 +1,15 @@
+# Current work — 0.2.0
+
+- [x] Millisecond default wait and configurable maximum random delay, sampled once per turn.
+- [x] Dry Run stages the continuation without submitting.
+- [x] Alt+R Force Attach shortcut and Firefox transfer handling improvements.
+- [x] Built-in hello and timezone-aware local_time MCP tools, with extensible server configuration.
+- [x] Paste-ready Gemini custom instructions in docs/gemini-custom-instructions.md.
+- [x] Offline regression tests for settings, scheduling, dry-run reservations and MCP tools.
+- [ ] Live confirmation of Force Attach and Firefox native messaging. Gemini behavior remains unverified.
+
+The previous build's default wait value is migrated as milliseconds. Explicit WAITING durations retain their protocol units. See docs/browser-qa.md for one focused live check.
+
 # v0.1.0 — bounded initial campaign
 
 Created 2026-12-15. This is the single source of truth for work status. Update evidence and next step with every completed tranche. Do not open-endedly expand this campaign.

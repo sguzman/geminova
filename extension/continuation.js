@@ -12,10 +12,34 @@ function parseMarker(text,defaultSeconds=300){
  return {kind:"hold",reason:terminal?terminal[1]:"missing-or-invalid-marker",...meta};
 }
 
-function initialStore(){return {armed:false,defaultSeconds:300,continuationText:"Continue",tabs:{},journal:{}};}
+const MAX_WAIT_MS=86400000;
+function initialStore(){return {armed:false,defaultWaitMs:300,randomMaxMs:5000,dryRun:false,continuationText:"Continue",tabs:{},journal:{}};}
+function normalizeStore(s){
+ // Earlier builds displayed 300 in the seconds field. Adopt the requested millisecond setting.
+ if(!Number.isInteger(s.defaultWaitMs))s.defaultWaitMs=Number.isInteger(s.defaultSeconds)?Math.min(MAX_WAIT_MS,Math.max(0,s.defaultSeconds)):300;
+ if(!Number.isInteger(s.randomMaxMs))s.randomMaxMs=5000;
+ if(typeof s.dryRun!=="boolean")s.dryRun=false;
+ delete s.defaultSeconds;return s;
+}
+function validSettings(m){
+ return Number.isInteger(m.defaultWaitMs)&&m.defaultWaitMs>=0&&m.defaultWaitMs<=MAX_WAIT_MS&&
+ Number.isInteger(m.randomMaxMs)&&m.randomMaxMs>=0&&m.randomMaxMs<=MAX_WAIT_MS&&
+ typeof m.dryRun==="boolean"&&typeof m.text==="string"&&!!m.text.trim()&&m.text.length<=200&&!/[\r\n]/.test(m.text);
+}
+function scheduleDelay(marker,s,random=Math.random){
+ const base=marker.kind==="continue"||marker.defaultWait?s.defaultWaitMs:marker.seconds*1000;
+ const jitter=Math.floor(Math.min(Math.max(random(),0),1-Number.EPSILON)*(s.randomMaxMs+1));
+ return base+jitter;
+}
 
 function tabSession(o){return {conversation:o.conversation||null,baseline:o.identity||null,baseCount:o.count||0,seenActivity:false,document:o.document||null,manual:o.manual||0,pending:null,flight:null,stable:null,stableCount:0,reason:"baseline-established",marker:null,cancelled:null};}
 
+function markDryRun(s,tabId,identity){
+ const t=s.tabs[String(tabId)];
+ if(!t||t.flight?.identity!==identity||s.journal[identity]?.status!=="reserved")return false;
+ s.journal[identity].status="dry-run-staged";t.flight=null;t.pending=null;t.seenActivity=false;
+ t.baseline=identity;t.reason="dry-run-staged";return true;
+}
 function releaseUndispatched(s,tabId,identity){
  const t=s.tabs[String(tabId)];
  if(!t||t.flight?.identity!==identity||s.journal[identity]?.status!=="reserved")return false;
@@ -23,7 +47,7 @@ function releaseUndispatched(s,tabId,identity){
  t.reason="send-not-attempted";return true;
 }
 
-function decide(s,tabId,o,now,command="tick"){
+function decide(s,tabId,o,now,command="tick",random=Math.random){
  const k=String(tabId);let t=s.tabs[k];
  if(command==="disarm"){s.armed=false;for(const x of Object.values(s.tabs)){x.pending=null;x.seenActivity=false;x.reason="disarmed";}return {send:false,reason:"disarmed"};}
  if(command==="arm"){s.armed=true;s.tabs={};s.tabs[k]=tabSession(o);return {send:false,reason:"armed-awaiting-fresh-turn"};}
@@ -75,7 +99,7 @@ function decide(s,tabId,o,now,command="tick"){
  t.stableCount++;t.marker=o.marker;
  if(o.marker.kind==="hold"){t.pending=null;t.seenActivity=false;t.baseline=o.identity;t.baseCount=o.count;return finish(o.marker.reason||"terminal-hold");}
  if(!["continue","wait"].includes(o.marker.kind)||!Number.isInteger(o.marker.seconds)||o.marker.seconds<0||o.marker.seconds>86400)return finish("invalid-marker");
- if(!t.pending)t.pending={identity:o.identity,due:now+o.marker.seconds*1000};
+ if(!t.pending)t.pending={identity:o.identity,due:now+scheduleDelay(o.marker,s,random)};
  if(now<t.pending.due)return finish("scheduled-wait");
  if(!o.ready)return finish("composer-not-ready");
  s.journal[o.identity]={status:"reserved",conversation:o.conversation,at:now};

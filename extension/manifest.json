@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Geminova",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Gemini automation and lightweight conversation signals.",
   "browser_specific_settings": {
     "gecko": {
@@ -51,10 +51,9 @@
   "commands": {
     "force-attach": {
       "suggested_key": {
-        "default": "Alt+Shift+A"
+        "default": "Alt+R"
       },
       "description": "Attach clipboard text as a file"
     }
   }
 }
-

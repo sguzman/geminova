@@ -37,13 +37,15 @@ function mountHud(api) {
  <div id="status" class="status" role="status">Checking…</div>
  <div id="decision" class="muted"></div><div id="countdown" class="muted"></div>
  <div class="row"><button class="primary" id="toggle">Arm</button><button id="resume">Resume</button><button id="cancel">Cancel</button><button id="reset" hidden>Reset send</button></div>
- <div class="row"><button id="attach">Force Attach</button></div><div id="notice" class="muted" role="status"></div>
+ <div class="row"><button id="attach" title="Alt+R">Force Attach · Alt+R</button></div><div id="notice" class="muted" role="status"></div>
  <details><summary>Settings</summary>
- <label>Default wait (seconds)<input id="seconds" type="number" min="1" max="86400"></label>
+ <label>Default wait (ms)<input id="waitMs" type="number" min="0" max="86400000" step="1"></label>
+ <label>Maximum extra random wait (ms)<input id="randomMs" type="number" min="0" max="86400000" step="1"></label>
+ <label><input id="dryRun" type="checkbox" style="width:auto"> Dry run (stage only, never send)</label>
  <label>Continuation text<input id="text" maxlength="200"></label>
  <div class="row"><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></div></details>
  <details><summary>Local MCP</summary>
- <label>Configured server<input id="server" maxlength="64" placeholder="local"></label>
+ <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
  <div class="row"><button id="list">List tools</button><button id="review">Review proposal</button></div>
  <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
@@ -58,17 +60,17 @@ function mountHud(api) {
   if(v)view=v;
   $("status").textContent=(view?.armed?"Armed":"Disarmed")+" · "+(state||"unknown");
   $("decision").textContent=view?.reason||"";
-  $("countdown").textContent=view?.due?"Retry in "+Math.max(0,Math.ceil((view.due-Date.now())/1000))+"s":"";
+  $("countdown").textContent=view?.due?"Retry in "+Math.max(0,Math.ceil(view.due-Date.now()))+"ms":"";
   $("toggle").textContent=view?.armed?"Disarm":"Arm";
   $("resume").disabled=!view?.armed||state!=="completed"||!!view?.uncertain;
   $("cancel").disabled=!view?.armed;$("reset").hidden=!view?.uncertain;
-  if(view&&!initialized){$("seconds").value=view.defaultSeconds;$("text").value=view.continuationText;initialized=true;}
+  if(view&&!initialized){$("waitMs").value=view.defaultWaitMs;$("randomMs").value=view.randomMaxMs;$("dryRun").checked=view.dryRun;$("text").value=view.continuationText;initialized=true;}
  }
  trusted("toggle",async()=>{await api.command(view?.armed?"disarm":"arm");await api.refresh();});
  for(const id of ["resume","cancel","reset"])trusted(id,async()=>{const r=await api.command(id);notice(r?.busy?"Busy. Try again.":"");await api.refresh();});
  trusted("attach",async()=>{const r=await api.attach();notice((r.ok?"Attached: ":"Attachment: ")+r.reason);});
  trusted("save",async()=>{
-  const v=await api.message({type:"geminova:page-settings",seconds:Number($("seconds").value),text:$("text").value});
+  const v=await api.message({type:"geminova:page-settings",defaultWaitMs:Number($("waitMs").value),randomMaxMs:Number($("randomMs").value),dryRun:$("dryRun").checked,text:$("text").value});
   view=v;notice("Settings saved.");await api.refresh();
  });
  trusted("diagnostics",async()=>{

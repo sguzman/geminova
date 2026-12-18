@@ -1,12 +1,12 @@
 "use strict";
 const {readFileSync}=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),{test}=require("node:test"),path=require("node:path");
 const ctx=vm.createContext({});
-vm.runInContext(readFileSync(path.join(__dirname,"../extension/continuation.js"),"utf8")+"\nglobalThis.api={parseMarker,initialStore,decide,releaseUndispatched};",ctx);
+vm.runInContext(readFileSync(path.join(__dirname,"../extension/continuation.js"),"utf8")+"\nglobalThis.api={parseMarker,initialStore,decide,releaseUndispatched,normalizeStore,validSettings,scheduleDelay,markDryRun};",ctx);
 function runTests(api,assert){
  const {parseMarker:p,initialStore,decide}=api;let n=0;
  const test=(name,fn)=>{fn();n++;};const eq=(a,b)=>assert(a===b,JSON.stringify({a,b}));
  const o=(over={})=>({conversation:"/app/a",document:"doc1",identity:"a1",count:2,latest:"assistant",state:"completed",marker:p("[[CONTINUE]]"),draft:false,attachment:false,ready:true,manual:0,...over});
- function f(){const s=initialStore();let time=1000;const go=(v=o(),cmd="tick",tab=1)=>decide(s,tab,v,time,cmd);const arm=()=>go(o(),"arm");const fresh=(marker=p("[[CONTINUE]]"))=>{go(o({state:"generating",identity:null,count:3,latest:"user",marker:null}));return o({identity:"a2",count:4,marker});};return {s,go,arm,fresh,advance:ms=>time+=ms};}
+ function f(){const s=initialStore();s.defaultWaitMs=0;s.randomMaxMs=0;let time=1000;const go=(v=o(),cmd="tick",tab=1)=>decide(s,tab,v,time,cmd);const arm=()=>go(o(),"arm");const fresh=(marker=p("[[CONTINUE]]"))=>{go(o({state:"generating",identity:null,count:3,latest:"user",marker:null}));return o({identity:"a2",count:4,marker});};return {s,go,arm,fresh,advance:ms=>time+=ms};}
  test("terminal markers",()=>{for(const x of ["ALL_DONE","QA_REQUIRED","INPUT_REQUIRED","BLOCKED","CONTEXT_LIMIT"])eq(p("[["+x+"]]").reason,x);});
  test("metadata",()=>{const m=p("answer\n[[REASONING: HIGH]]\n[[MILESTONE]]\n[[CONTINUE]] \n");eq(m.kind,"continue");eq(m.reasoning,"HIGH");eq(m.milestone,true);});
  test("waits",()=>{for(const [v,n] of [["1s",1],["5m",300],["24h",86400]])eq(p("[[WAITING: "+v+"]]").seconds,n);eq(p("[[WAITING]]",20).seconds,20);});
@@ -91,4 +91,37 @@ test("a changed identity alone does not acknowledge the same response",()=>{
   identity:"changed",responseDigest:"same"};
  assert.equal(ctx.api.decide(s,1,o,1000).reason,"awaiting-or-uncertain-acknowledgment");
  assert.equal(ctx.api.decide(s,1,o,2000).reason,"awaiting-or-uncertain-acknowledgment");
+});
+test("millisecond settings, migration and bounds",()=>{
+ const a=ctx.api,s=a.initialStore();
+ assert.equal(s.defaultWaitMs,300);assert.equal(s.randomMaxMs,5000);assert.equal(s.dryRun,false);
+ assert.equal(a.normalizeStore({defaultSeconds:300}).defaultWaitMs,300);
+ const valid={defaultWaitMs:300,randomMaxMs:5000,dryRun:true,text:"Continue"};
+ assert.equal(a.validSettings(valid),true);
+ for(const v of [{defaultWaitMs:-1},{randomMaxMs:1.5},{dryRun:1},{text:"a\nb"}])
+  assert.equal(a.validSettings({...valid,...v}),false);
+});
+test("base wait plus one bounded random delay, retained across ticks",()=>{
+ const a=ctx.api,s=a.initialStore();s.armed=true;
+ assert.equal(a.scheduleDelay({kind:"continue"},s,()=>0),300);
+ assert.equal(a.scheduleDelay({kind:"continue"},s,()=>1),5300);
+ assert.equal(a.scheduleDelay({kind:"wait",defaultWait:true,seconds:0},s,()=>0.5),2800);
+ assert.equal(a.scheduleDelay({kind:"wait",seconds:5},s,()=>0.5),7500);
+ const o={conversation:"/app/a",document:"doc",count:2,identity:"a",latest:"assistant",state:"completed",draft:false,attachment:false,ready:true,manual:0,marker:{kind:"continue",seconds:0}};
+ a.decide(s,1,o,1000,"arm");
+ s.tabs["1"].seenActivity=true;s.tabs["1"].baseline="old";
+ a.decide(s,1,o,1000,"tick",()=>0);
+ assert.equal(a.decide(s,1,o,1000,"tick",()=>0.5).reason,"scheduled-wait");
+ assert.equal(s.tabs["1"].pending.due,3800);
+ assert.equal(a.decide(s,1,o,3799,"tick",()=>{throw Error("rerolled")}).send,false);
+ assert.equal(a.decide(s,1,o,3800,"tick",()=>{throw Error("rerolled")}).send,true);
+});
+test("dry-run reservation is marked staged and never reused",()=>{
+ const a=ctx.api,s=a.initialStore();s.tabs["1"]={flight:{identity:"a"}};
+ s.journal.a={status:"reserved"};
+ assert.equal(a.markDryRun(s,2,"a"),false);
+ assert.equal(a.markDryRun(s,1,"a"),true);
+ assert.equal(s.journal.a.status,"dry-run-staged");
+ assert.equal(s.tabs["1"].flight,null);
+ assert.equal(a.markDryRun(s,1,"a"),false);
 });

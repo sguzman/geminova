@@ -5,7 +5,7 @@
 <div class="controls"><button id="toggle">Arm</button><button id="resume">Resume turn</button><button id="cancel">Cancel turn</button><button id="reset" hidden>Reset uncertain send</button></div>
 <div class="controls"><button id="attach">Force Attach</button></div><p id="attachmentStatus" role="status"></p>
 <details><summary>Local MCP</summary>
-<label>Configured server <input id="server" maxlength="64" placeholder="local"></label>
+<label>Configured server <input id="server" maxlength="64" placeholder="local" value="local"></label>
 <button id="listTools">List allowed tools</button>
 <button id="reviewTool">Review latest proposal</button>
 <pre id="toolPreview" tabindex="0"></pre>
@@ -13,5 +13,7 @@
 <p id="toolStatus" role="status"></p>
 <textarea id="toolResult" readonly hidden aria-label="Tool result"></textarea>
 </details>
-<details><summary>Settings</summary><label>Default wait (seconds)<input id="seconds" type="number" min="1" max="86400" value="300"></label><label>Continuation text<input id="text" maxlength="200" value="Continue"></label><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></details>
+<details><summary>Settings</summary><label>Default wait (ms)<input id="waitMs" type="number" min="0" max="86400000" step="1" value="300"></label>
+<label>Maximum extra random wait (ms)<input id="randomMs" type="number" min="0" max="86400000" step="1" value="5000"></label>
+<label><input id="dryRun" type="checkbox"> Dry run (stage only, never send)</label><label>Continuation text<input id="text" maxlength="200" value="Continue"></label><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></details>
 <p id="notice" role="status"></p><script src="popup.js"></script></body></html>
