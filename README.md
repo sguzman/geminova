@@ -11,7 +11,7 @@ Standalone Firefox extension for Gemini automation and local MCP integration.
 
 ## Install and development
 
-Download [geminova-0.1.4-temporary.xpi](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.1.4-temporary.xpi). Open about:debugging → This Firefox → Load Temporary Add-on and select the downloaded XPI. The movable on-page HUD provides controls on Gemini. Temporary installation ends when Firefox restarts.
+Download [geminova-0.1.5-temporary.xpi](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.1.5-temporary.xpi). Open about:debugging → This Firefox → Load Temporary Add-on and select the downloaded XPI. The movable on-page HUD provides controls on Gemini. Temporary installation ends when Firefox restarts.
 
 [Local MCP installation](docs/local-mcp.md) covers the optional Linux host and its permissions. [Combined browser checks](docs/browser-qa.md) cover live behavior. Gemini DOM compatibility and actual Firefox native messaging remain subject to live verification.
 

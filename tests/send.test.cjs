@@ -1,0 +1,28 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {sendMeaning,excludedButton,chooseSendControl}=require("../extension/send.js");
+function button(label,options={}){
+ const attrs={"aria-label":label,...options.attrs};
+ return {disabled:!!options.disabled,innerHTML:options.html||"",textContent:"",
+  getAttribute:k=>attrs[k]||null,querySelector:()=>null};
+}
+test("recognizes send arrows and excludes unrelated controls",()=>{
+ assert.equal(sendMeaning("arrow_upward"),true);
+ assert.equal(sendMeaning("send message"),true);
+ assert.equal(excludedButton("voice microphone"),true);
+});
+test("selects the newly enabled send control",()=>{
+ const send=button("Send"),mic=button("Voice input");
+ assert.equal(chooseSendControl([mic,send],new Map()),send);
+});
+test("unlabeled changed icon requires a unique right-side candidate",()=>{
+ const arrow=button("",{html:"<svg>arrow</svg>"}),other=button("",{html:"<svg>other</svg>"});
+ assert.equal(chooseSendControl([arrow,other],new Map()),null);
+ assert.equal(chooseSendControl([arrow,other],new Map(),new Set([arrow])),arrow);
+ assert.equal(chooseSendControl([other],new Map(),new Set()),null);
+});
+test("disabled and ambiguous send controls are held",()=>{
+ const a=button("Send"),b=button("Send message"),c=button("Send",{disabled:true});
+ assert.equal(chooseSendControl([a,b],new Map()),null);
+ assert.equal(chooseSendControl([c],new Map()),null);
+});

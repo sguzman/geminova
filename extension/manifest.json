@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Geminova",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Gemini automation and lightweight conversation signals.",
   "browser_specific_settings": {
     "gecko": {
@@ -25,6 +25,7 @@
       ],
       "js": [
         "signals.js",
+        "send.js",
         "fallback.js",
         "continuation.js",
         "attachment.js",

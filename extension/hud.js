@@ -131,6 +131,6 @@ function mountHud(api) {
   const p=s.geminovaHudPosition;
   if(!position&&Number.isFinite(p?.x)&&Number.isFinite(p?.y))place(p.x,p.y);
  }).catch(()=>{});
- return {host,update};
+ return {host,update,notice};
 }
 if(typeof module!=="undefined")module.exports={mountHud};

@@ -1,6 +1,6 @@
 "use strict";
 const documentId=crypto.randomUUID();
-let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="";
+let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="",lastDispatch=null;
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
  if(!e.isTrusted||internalEdit||e.composedPath().includes(hud?.host))return;
@@ -40,34 +40,37 @@ async function observation(){
 }
 function unchanged(a,b){return a.conversation===b.conversation&&a.count===b.count&&a.latest===b.latest&&a.state===b.state&&a.manual===b.manual&&a.text===b.text&&a.previousUser===b.previousUser&&a.ready===b.ready&&a.draft===b.draft&&a.attachment===b.attachment;}
 async function submit(grant,before){
+ lastDispatch="preflight-held";
  if(attaching)return false;
  const now=rawObservation();
  if(!unchanged(before,now)||now.state!=="completed"||!now.ready||now.conversation!==grant.conversation||!["continue","wait"].includes(now.marker.kind))return false;
  const editor=resolveComposer(document);if(!editor)return false;
  editor.focus();
  if(rawObservation().manual!==before.manual||rawObservation().draft!==false)return false;
+ const controls=captureSendControls(editor);
  // Browser editing API preserves the site's input pipeline. Do not synthesize Enter or retry.
  let inserted=false;internalEdit=true;try{inserted=document.execCommand("insertText",false,grant.text);}finally{internalEdit=false;}if(!inserted)return false;
+ lastDispatch="draft-inserted";
  // Gemini may only render the send button after processing the inserted draft.
  for(let i=0;i<15;i++){
-  const now=rawObservation(),buttons=sendButtons(document);
+  const now=rawObservation(),button=resolveSendControl(editor,controls);
   if(now.conversation!==grant.conversation||now.count!==before.count||now.text!==before.text||
    now.latest!=="assistant"||manual!==before.manual||resolveComposer(document)!==editor||
    composerText(editor).trim()!==grant.text||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
-  if(buttons.length===1&&!buttons[0].disabled&&buttons[0].getAttribute("aria-disabled")!=="true"){
+  if(button){
    const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
    const current=rawObservation();
    if(attaching||!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||
     current.text!==before.text||current.count!==before.count||current.latest!=="assistant"||
     manual!==before.manual||location.pathname.replace(/\/$/,"")!==grant.conversation||
     resolveComposer(document)!==editor||composerText(editor).trim()!==grant.text||
-    sendButtons(document)[0]!==buttons[0]||buttons[0].disabled||
+    resolveSendControl(editor,controls)!==button||!buttonEnabled(button)||
     allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
-   lastSentText=grant.text;buttons[0].click();return true;
+   lastSentText=grant.text;lastDispatch="clicked";button.click();return true;
   }
   await new Promise(r=>setTimeout(r,100));
  }
- return false;
+ lastDispatch="send-control-not-found";return false;
 }
 async function tick(command="tick"){
  if(working||attaching)return {busy:true};working=true;
@@ -79,7 +82,10 @@ async function tick(command="tick"){
   if(answer?.send){
    // Recheck arming after reservation; if disarmed or stale, hold the reservation.
    const stored=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
-   if(stored?.armed&&stored.journal?.[answer.identity]?.status==="reserved"&&stored.continuationText===answer.text)await submit(answer,raw);
+   if(stored?.armed&&stored.journal?.[answer.identity]?.status==="reserved"&&stored.continuationText===answer.text){
+    const sent=await submit(answer,raw);
+    if(!sent&&["draft-inserted","send-control-not-found"].includes(lastDispatch))hud?.notice("Send held. Check the draft before sending manually.");
+   }
   }
   return {state:raw.state,reason:raw.stateReason,view:lastView};
  }catch{return {state:"unknown",reason:"continuation-adapter-error",view:lastView};}
@@ -104,7 +110,7 @@ async function hudCommand(command){
 }
 hud=mountHud({command:hudCommand,attach:forceAttach,proposal,stage:stageResult,
  diagnostics:()=>({state:hudState,decision:lastView?.reason||null,...composerDiagnostics(document),
-  turns:rawObservation().count,latest:rawObservation().latest,marker:rawObservation().marker.kind,
+  turns:rawObservation().count,latest:rawObservation().latest,marker:rawObservation().marker.kind,lastDispatch,
   draftPresent:!!resolveComposer(document)&&!!composerText(resolveComposer(document)).trim(),
   attachmentPresent:composerHasAttachments(document),fileInputCount:composerFiles(document).length,
   fileInputs:fileInputDiagnostics(document),

@@ -49,3 +49,6 @@ User diagnostics reported three file inputs and ambiguous-file-input. The HUD ti
 
 ### Version 0.1.4
 The supplied diagnostics showed zero recognized turns despite a visible Gemini response. Added a fallback using standalone markers and nearby response-rating actions, explicit new-chat submission tracking across navigation, and expanded upload confirmation. File input metadata and transport are included in redacted diagnostics. Live behavior remains unverified.
+
+### Version 0.1.5
+The user reported that Continue was inserted but remained unsent. Added composer-scoped send control detection, including newly enabled or changed arrow buttons, with ambiguity and disarm safeguards. The HUD reports a held draft. Offline tests pass. Live sending remains unverified.
