@@ -71,3 +71,24 @@ test("only the exact unattempted reservation can be released",()=>{
  assert.equal(s.tabs["1"].flight,null);
  assert.equal(ctx.api.releaseUndispatched(s,1,"a"),false);
 });
+test("acknowledges a stable new reply when Gemini omits the user turn",()=>{
+ const s=ctx.api.initialStore();s.armed=true;
+ s.tabs["1"]={conversation:"/app/a",document:"doc",manual:0,baseCount:2,
+  flight:{identity:"old",count:2,responseDigest:"step1"}};
+ s.journal.old={status:"reserved"};
+ const o={conversation:"/app/a",document:"doc",manual:0,count:2,latest:"assistant",
+  state:"completed",identity:"new",responseDigest:"step2",draft:false,attachment:false,
+  marker:{kind:"hold",reason:"ALL_DONE"}};
+ assert.equal(ctx.api.decide(s,1,o,1000).reason,"awaiting-or-uncertain-acknowledgment");
+ ctx.api.decide(s,1,o,2000);
+ assert.equal(s.journal.old.status,"acknowledged");
+ assert.equal(s.tabs["1"].flight,null);
+});
+test("a changed identity alone does not acknowledge the same response",()=>{
+ const s=ctx.api.initialStore();s.armed=true;
+ s.tabs["1"]={conversation:"/app/a",document:"doc",flight:{identity:"old",count:2,responseDigest:"same"}};
+ const o={conversation:"/app/a",document:"doc",count:2,latest:"assistant",state:"completed",
+  identity:"changed",responseDigest:"same"};
+ assert.equal(ctx.api.decide(s,1,o,1000).reason,"awaiting-or-uncertain-acknowledgment");
+ assert.equal(ctx.api.decide(s,1,o,2000).reason,"awaiting-or-uncertain-acknowledgment");
+});

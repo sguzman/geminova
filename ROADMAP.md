@@ -55,3 +55,6 @@ The user reported that Continue was inserted but remained unsent. Added composer
 
 ### Version 0.1.6
 The user reported a held draft after insertion. Dispatch now tolerates editor replacement, narrowly ignores extension-owned input events, checks the composer under main, and can try the focused Enter handler once. Pre-dispatch failures release only their exact reservation while retaining the journal entry. Attempted submissions remain held until acknowledged. Live behavior remains unverified.
+
+### Version 0.1.7
+User confirmed 0.1.6 sent Continue and Gemini produced Step 2. The HUD remained in uncertain acknowledgment. A distinct stable completed response can now acknowledge the send when the rendered user turn is unavailable. Offline regression passes. Live acknowledgment in this build remains unverified.

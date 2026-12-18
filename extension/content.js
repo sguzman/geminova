@@ -36,9 +36,9 @@ function rawObservation(){
 async function hash(text){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function observation(){
  const raw=rawObservation();
- const [identity,userDigest,previousUserDigest,expectedDigest]=await Promise.all([raw.conversation&&raw.latest==="assistant"&&raw.text&&raw.previousUser?hash(JSON.stringify([raw.conversation,raw.count,raw.previousUser,raw.text])):null,hash(raw.user),hash(raw.previousUser),hash(expectedText)]);
+ const [identity,userDigest,previousUserDigest,expectedDigest,responseDigest]=await Promise.all([raw.conversation&&raw.latest==="assistant"&&raw.text&&raw.previousUser?hash(JSON.stringify([raw.conversation,raw.count,raw.previousUser,raw.text])):null,hash(raw.user),hash(raw.previousUser),hash(expectedText),raw.latest==="assistant"&&raw.text?hash(raw.text):null]);
  const {text,user,previousUser,responseId,...safe}=raw;
- return {raw,expectedDigest,safe:{...safe,identity,userDigest,previousUserDigest}};
+ return {raw,expectedDigest,safe:{...safe,identity,userDigest,previousUserDigest,responseDigest}};
 }
 function unchanged(a,b){return a.conversation===b.conversation&&a.count===b.count&&a.latest===b.latest&&a.state===b.state&&a.manual===b.manual&&a.text===b.text&&a.previousUser===b.previousUser&&a.ready===b.ready&&a.draft===b.draft&&a.attachment===b.attachment;}
 async function submit(grant,before){
@@ -97,7 +97,12 @@ async function tick(command="tick"){
   const {raw,safe,expectedDigest}=await observation();
   hudState=raw.state;
   const answer=await browser.runtime.sendMessage({type:"geminova:tick",observation:safe,command,expectedDigest,expectedText});
-  if(answer?.view){lastView=answer.view;expectedText=lastView.continuationText;defaultSeconds=lastView.defaultSeconds;}
+  if(answer?.view){
+   lastView=answer.view;expectedText=lastView.continuationText;defaultSeconds=lastView.defaultSeconds;
+   if(["click-attempted","enter-attempted"].includes(lastDispatch)&&lastView.acknowledged){
+    lastDispatch="acknowledged";hud?.notice("Submission acknowledged.");
+   }
+  }
   if(answer?.send){
    // Recheck arming after reservation; if disarmed or stale, hold the reservation.
    const stored=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;

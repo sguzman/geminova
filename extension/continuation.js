@@ -38,8 +38,17 @@ function decide(s,tabId,o,now,command="tick"){
  else if(t.document!==o.document){const {pending,flight,cancelled}=t;t=s.tabs[k]=tabSession(o);t.cancelled=cancelled;if(pending?.identity===o.identity)t.pending=pending;if(flight)t.flight=flight;}
  const finish=(reason,send=false)=>{t.reason=reason;return {reason,send,...(send?{identity:o.identity,conversation:o.conversation,text:s.continuationText}:{})};};
  if(t.flight){
-  const ack=o.latest==="user"&&o.count>t.flight.count&&o.userTextMatch===true||o.latest==="assistant"&&o.count>t.flight.count+1&&o.previousUserTextMatch===true;
-  if(ack){if(s.journal[t.flight.identity])s.journal[t.flight.identity].status="acknowledged";t.flight=null;t.seenActivity=true;t.stable=null;t.stableCount=0;}
+  const direct=o.latest==="user"&&o.count>t.flight.count&&o.userTextMatch===true||
+   o.latest==="assistant"&&o.count>t.flight.count+1&&o.previousUserTextMatch===true;
+  // Gemini can omit the user-turn element from its rendered tree. A distinct,
+  // stable completed response is also positive acknowledgment.
+  const newResponse=o.latest==="assistant"&&o.state==="completed"&&!!o.identity&&o.identity!==t.flight.identity&&
+   (o.count>t.flight.count||!!t.flight.responseDigest&&!!o.responseDigest&&o.responseDigest!==t.flight.responseDigest&&o.count>=t.flight.count);
+  if(newResponse&&t.flight.replyDigest===o.identity)t.flight.replyStable=(t.flight.replyStable||0)+1;
+  else if(newResponse){t.flight.replyDigest=o.identity;t.flight.replyStable=1;}
+  else {t.flight.replyDigest=null;t.flight.replyStable=0;}
+  const ack=direct||t.flight.replyStable>=2;
+  if(ack){if(s.journal[t.flight.identity])s.journal[t.flight.identity].status="acknowledged";t.flight=null;t.acknowledged=true;t.seenActivity=true;t.stable=null;t.stableCount=0;}
   else if(command==="reset"){t.flight=null;t.seenActivity=false;t.pending=null;t.baseline=o.identity;t.baseCount=o.count;return finish("uncertain-send-reset");}
   else return finish("awaiting-or-uncertain-acknowledgment");
  }
@@ -70,5 +79,5 @@ function decide(s,tabId,o,now,command="tick"){
  if(now<t.pending.due)return finish("scheduled-wait");
  if(!o.ready)return finish("composer-not-ready");
  s.journal[o.identity]={status:"reserved",conversation:o.conversation,at:now};
- t.flight={identity:o.identity,count:o.count};t.pending=null;t.seenActivity=false;return finish("reserved-send",true);
+ t.acknowledged=false;t.flight={identity:o.identity,count:o.count,responseDigest:o.responseDigest||null};t.pending=null;t.seenActivity=false;return finish("reserved-send",true);
 }

@@ -4,7 +4,7 @@ let queue=Promise.resolve();
 function serial(fn){const job=queue.then(fn);queue=job.catch(()=>{});return job;}
 async function readStore(){return (await browser.storage.local.get(storageKey))[storageKey]||initialStore();}
 async function writeStore(s){await browser.storage.local.set({[storageKey]:s});}
-function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultSeconds:s.defaultSeconds,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight};}
+function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultSeconds:s.defaultSeconds,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight,acknowledged:!!t?.acknowledged};}
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id)return undefined;
  const page=!!sender.tab&&sender.frameId===0&&sender.url?.startsWith("https://gemini.google.com/");
