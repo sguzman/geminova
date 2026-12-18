@@ -21,7 +21,9 @@ function decide(s,tabId,o,now,command="tick"){
  if(command==="disarm"){s.armed=false;for(const x of Object.values(s.tabs)){x.pending=null;x.seenActivity=false;x.reason="disarmed";}return {send:false,reason:"disarmed"};}
  if(command==="arm"){s.armed=true;s.tabs={};s.tabs[k]=tabSession(o);return {send:false,reason:"armed-awaiting-fresh-turn"};}
  if(!t||t.conversation!==o.conversation){
-  const freshChat=!!t&&t.conversation===null&&!!o.conversation&&t.document===o.document&&o.count>0&&o.count<=2&&(o.manual>t.manual||o.latest==="user"||o.state==="generating");
+  const intent=!!t?.startIntentAt&&now>=t.startIntentAt&&now-t.startIntentAt<120000;
+  const observed=!!t&&t.document===o.document&&(o.latest==="user"||o.state==="generating")&&o.count>0;
+  const freshChat=!!t&&t.conversation===null&&!!o.conversation&&o.count<=2&&(intent||observed);
   t=s.tabs[k]=tabSession(o);
   if(freshChat){t.baseline=null;t.baseCount=0;t.seenActivity=true;}
   else if(command!=="resume")return {send:false,reason:t.reason};

@@ -90,18 +90,17 @@ function composerDiagnostics(doc) {
     resolved:!!resolveComposer(doc),sendCount:sendButtons(doc).length,stopCount:allVisible(doc,selectors.stop).length};
 }
 
-function collectEvidence(doc, loc) {
+function collectEvidence(doc, loc, structure=conversationStructure(doc)) {
   const supported=loc.origin==="https://gemini.google.com" && /^\/app(?:\/[^/]+)?\/?$/.test(loc.pathname);
   if (!supported) return {supported:false};
   const editor=resolveComposer(doc), sends=sendButtons(doc);
   const stops=allVisible(doc,selectors.stop);
-  const turns=topLevel(allVisible(doc,selectors.assistant+","+selectors.user),selectors.assistant+","+selectors.user);
-  const last=turns.at(-1);
-  const assistant=!!last?.matches(selectors.assistant);
+  const {turns,last,fallback}=structure;
+  const assistant=!!fallback||!!last?.matches(selectors.assistant);
   const alert=allVisible(doc,selectors.alert).length>0;
   const login=!editor && allVisible(doc,selectors.signIn).length>0;
   const responseBusy=assistant && (last.getAttribute("aria-busy")==="true" || allVisible(last,selectors.busy).length>0);
-  const response=assistant?renderedResponse(last):null;
+  const response=fallback?{text:fallback.text,standalone:true}:assistant?renderedResponse(last):null;
   const finalMarker=!!response?.standalone&&/^(?:\[\[(?:CONTINUE|ALL_DONE|QA_REQUIRED|INPUT_REQUIRED|BLOCKED|CONTEXT_LIMIT|WAITING(?:: [1-9]\d*[smh])?)\]\])$/.test(response.text.split(/\r?\n/).at(-1)?.trim()||"");
   const draft=editor?!!composerText(editor).replace(/[\u200b\u200c\u200d\ufeff]/g,"").trim():null;
   return {
@@ -112,11 +111,11 @@ function collectEvidence(doc, loc) {
     latest:last?(assistant?"assistant":"user"):"none",
     feedback:assistant&&allVisible(last,selectors.feedback).length>0,
     responseText:assistant&&!!(last.innerText||"").trim(), responseBusy:!!responseBusy,finalMarker,
-    draft, turnCount:turns.length
+    draft, turnCount:fallback?.count||turns.length
   };
 }
 
-function snapshot(doc,loc) {
-  const e=collectEvidence(doc,loc);
+function snapshot(doc,loc,structure=conversationStructure(doc)) {
+  const e=collectEvidence(doc,loc,structure);
   return {...classify(e),evidence:e};
 }

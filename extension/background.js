@@ -9,6 +9,17 @@ browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id)return undefined;
  const page=!!sender.tab&&sender.frameId===0&&sender.url?.startsWith("https://gemini.google.com/");
  const extensionPage=!sender.tab&&sender.url?.startsWith(browser.runtime.getURL(""));
+ if(m?.type==="geminova:new-chat-intent"&&page){
+  let path;try{path=new URL(sender.url).pathname;}catch{return undefined;}
+  if(!/^\/app\/?$/.test(path)||typeof m.document!=="string"||!Number.isSafeInteger(m.manual))return undefined;
+  return serial(async()=>{
+   const s=await readStore(),k=String(sender.tab.id);
+   if(!s.armed)return;
+   let t=s.tabs[k];
+   if(!t||t.conversation!==null)t=s.tabs[k]=tabSession({document:m.document,manual:m.manual});
+   t.startIntentAt=Date.now();await writeStore(s);
+  });
+ }
  if(m?.type==="geminova:page-disarm"&&page)return serial(async()=>{const s=await readStore();decide(s,sender.tab.id,{},Date.now(),"disarm");await writeStore(s);return view(s,sender.tab.id);});
  if(m?.type==="geminova:page-settings"&&page)return serial(async()=>{
   const s=await readStore();

@@ -27,6 +27,12 @@ function treeDistance(a,b){
  while(n&&d<24){if(ancestors.has(n))return d+ancestors.get(n);n=n.parentElement;d++;}
  return Infinity;
 }
+function fileInputDiagnostics(doc){
+ const editor=resolveComposer(doc);
+ return composerFiles(doc).map(n=>({disabled:!!n.disabled,multiple:!!n.multiple,
+  namedFiledata:n.name==="Filedata",acceptsText:acceptsText(n.accept),
+  distance:editor&&Number.isFinite(treeDistance(editor,n))?treeDistance(editor,n):null}));
+}
 
 function checkAttachment(e){if(!e.sameComposer||e.blocked||e.draftChanged)return "interrupted";if(e.filenameVisible&&!e.busy)return "attached";return e.expired?"unconfirmed":"pending";}
 
@@ -43,13 +49,18 @@ function attachmentEvidence(filename,editor,path,draft,deadline){
  const sameComposer=editor.isConnected&&editorForAttachment()===editor&&location.pathname===path;
  const roots=allVisible(document,attachmentChipSelector+", [title], [aria-label]").filter(outsideHistory);
  const exact=n=>[n.getAttribute("title"),n.getAttribute("aria-label"),n.innerText?.trim()].some(v=>v===filename||v==="Remove "+filename||v==="Remove file "+filename||v==="Remove attachment "+filename);
- const filenameVisible=roots.some(exact);
+ const walker=document.createTreeWalker(document.body,4);let textNode,filenameText=false,scanned=0;
+ while((textNode=walker.nextNode())&&scanned++<30000){
+  const p=textNode.parentElement;
+  if(textNode.nodeValue?.trim()===filename&&p&&visible(p)&&outsideHistory(p)&&!p.closest("[contenteditable],textarea")){filenameText=true;break;}
+ }
+ const filenameVisible=roots.some(exact)||filenameText;
  const busy=roots.some(n=>exact(n)&&(n.getAttribute("aria-busy")==="true"||!!n.closest('[aria-busy="true"]')||allVisible(n,'[role="progressbar"], [aria-busy="true"]').length>0))||allVisible(document,'[role="progressbar"], [aria-busy="true"]').some(n=>outsideHistory(n)&&!!n.closest(attachmentChipSelector));
  return {sameComposer,filenameVisible,busy,blocked:allVisible(document,selectors.alert).length>0||allVisible(document,selectors.stop).length>0,draftChanged:composerText(editor)!==draft,expired:Date.now()>=deadline};
 }
 let attaching=false,lastAttachment=null;
 async function forceAttach(){
- if(attaching||working)return {ok:false,reason:"extension-busy"};
+ if(attaching)return {ok:false,reason:"extension-busy"};
  const finish=result=>{lastAttachment=result;return result;};
  const editor=editorForAttachment(),path=location.pathname;
  if(location.origin!=="https://gemini.google.com"||!/^\/app(?:\/[^/]+)?\/?$/.test(path))return finish({ok:false,reason:"unsupported-page"});
@@ -58,6 +69,8 @@ async function forceAttach(){
  const draft=composerText(editor);attaching=true;manual++;
  // All returned diagnostics omit clipboard contents.
  try{
+  for(let i=0;working&&i<30;i++)await new Promise(r=>setTimeout(r,100));
+  if(working)return finish({ok:false,reason:"extension-busy"});
   const text=await navigator.clipboard.readText();
   const spec=fileSpec(text,Date.now(),crypto.randomUUID().replace(/-/g,"").slice(0,12));
   if(!spec.ok)return finish(spec);
@@ -70,6 +83,7 @@ async function forceAttach(){
   if(transport.kind==="input"){
    const input=inputs[transport.index];input.files=dt.files;
    if(input.files?.length!==1||input.files[0].name!==spec.name)return finish({ok:false,reason:"file-assignment-failed"});
+   input.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
    input.dispatchEvent(new Event("change",{bubbles:true,composed:true}));
   }else{
    // One file-only paste attempt, no text/plain payload, no composer text fallback.

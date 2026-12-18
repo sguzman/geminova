@@ -32,6 +32,7 @@ function runTests(api,assert){
  test("not ready",()=>{const a=f();a.arm();const v=a.fresh();a.go(v);eq(a.go({...v,ready:false}).send,false);});
  test("new chat after arming can continue",()=>{
   const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  a.s.tabs["1"].startIntentAt=1000;
   const v=o({manual:1});a.go(v);eq(a.go(v).send,true);
  });
  test("opening an old chat does not continue",()=>{
@@ -42,6 +43,16 @@ function runTests(api,assert){
   const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
   const v=o({document:"doc2",manual:1});a.go(v);eq(a.go(v).send,false);
  });
+ test("explicit new-chat intent survives navigation",()=>{
+  const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  a.s.tabs["1"].startIntentAt=1000;
+  const v=o({document:"doc2"});a.go(v);eq(a.go(v).send,true);
+ });
+ test("expired new-chat intent cannot resume an old reply",()=>{
+  const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  a.s.tabs["1"].startIntentAt=1000;a.advance(121000);
+  const v=o({document:"doc2"});a.go(v);eq(a.go(v).send,false);
+ });
  test("fast reply after manual send remains eligible",()=>{
   const a=f();a.arm();
   const v=o({identity:"a2",count:4,manual:2});
@@ -49,4 +60,4 @@ function runTests(api,assert){
  });
  return n;
 }
-test("27 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),27));
+test("29 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),29));

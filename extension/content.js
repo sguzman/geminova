@@ -1,20 +1,26 @@
 "use strict";
 const documentId=crypto.randomUUID();
-let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown";
+let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="";
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
  if(!e.isTrusted||internalEdit||e.composedPath().includes(hud?.host))return;
  const target=e.target;
+ const editor=resolveComposer(document);
+ const sending=editor&&((type==="click"&&!!target?.closest?.(selectors.send))||
+  (type==="keydown"&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!!target?.closest?.(selectors.composer)));
+ if(sending&&composerText(editor).trim()){
+  lastSentText=composerText(editor).trim();
+  if(/^\/app\/?$/.test(location.pathname))void browser.runtime.sendMessage({type:"geminova:new-chat-intent",document:documentId,manual}).catch(()=>{});
+ }
  if(target?.closest?.(selectors.composer+","+selectors.send+","+attachmentSelector)||type==="paste"||type==="drop")manual++;
 },true);
 function rawObservation(){
- const s=snapshot(document,location),e=s.evidence;
+ const structure=conversationStructure(document),s=snapshot(document,location,structure),e=s.evidence;
  const path=location.pathname.replace(/\/$/,"");
  const conversation=/^\/app\/[A-Za-z0-9_-]+$/.test(path)?path:null;
- const turns=topLevel(allVisible(document,selectors.assistant+","+selectors.user),selectors.assistant+","+selectors.user);
- const last=turns.at(-1),prior=turns.at(-2);
- const assistant=last?.matches(selectors.assistant);
- const {text,standalone}=assistant?renderedResponse(last):{text:"",standalone:false};
+ const {turns,last,fallback}=structure,prior=turns.at(-2);
+ const assistant=!!fallback||last?.matches(selectors.assistant);
+ const {text,standalone}=fallback?{text:fallback.text,standalone:true}:assistant?renderedResponse(last):{text:"",standalone:false};
  const marker=standalone?parseMarker(text,defaultSeconds):{kind:"hold",reason:"no-standalone-rendered-marker"};
  if(assistant&&requestsIn(last).length){marker.kind="hold";marker.reason="tool-request-awaiting-review";}
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
@@ -23,7 +29,7 @@ function rawObservation(){
  const attachments=attaching||composerHasAttachments(document);
  const unsafeEditor=!editor||!!editor.querySelector("img,video,audio,[contenteditable=false]");
  const ready=e.composer===true&&e.draft===false&&!attachments&&!unsafeEditor;
- return {conversation,document:documentId,count:turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
+ return {conversation,document:documentId,count:fallback?.count||turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:fallback?(lastSentText||"observed-user-turn"):userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
 }
 async function hash(text){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function observation(){
@@ -34,6 +40,7 @@ async function observation(){
 }
 function unchanged(a,b){return a.conversation===b.conversation&&a.count===b.count&&a.latest===b.latest&&a.state===b.state&&a.manual===b.manual&&a.text===b.text&&a.previousUser===b.previousUser&&a.ready===b.ready&&a.draft===b.draft&&a.attachment===b.attachment;}
 async function submit(grant,before){
+ if(attaching)return false;
  const now=rawObservation();
  if(!unchanged(before,now)||now.state!=="completed"||!now.ready||now.conversation!==grant.conversation||!["continue","wait"].includes(now.marker.kind))return false;
  const editor=resolveComposer(document);if(!editor)return false;
@@ -50,13 +57,13 @@ async function submit(grant,before){
   if(buttons.length===1&&!buttons[0].disabled&&buttons[0].getAttribute("aria-disabled")!=="true"){
    const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
    const current=rawObservation();
-   if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||
+   if(attaching||!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||
     current.text!==before.text||current.count!==before.count||current.latest!=="assistant"||
     manual!==before.manual||location.pathname.replace(/\/$/,"")!==grant.conversation||
     resolveComposer(document)!==editor||composerText(editor).trim()!==grant.text||
     sendButtons(document)[0]!==buttons[0]||buttons[0].disabled||
     allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
-   buttons[0].click();return true;
+   lastSentText=grant.text;buttons[0].click();return true;
   }
   await new Promise(r=>setTimeout(r,100));
  }
@@ -100,7 +107,9 @@ hud=mountHud({command:hudCommand,attach:forceAttach,proposal,stage:stageResult,
   turns:rawObservation().count,latest:rawObservation().latest,marker:rawObservation().marker.kind,
   draftPresent:!!resolveComposer(document)&&!!composerText(resolveComposer(document)).trim(),
   attachmentPresent:composerHasAttachments(document),fileInputCount:composerFiles(document).length,
-  lastAttachmentReason:lastAttachment?.reason||null,signalReason:snapshot(document,location).reason}),
+  fileInputs:fileInputDiagnostics(document),
+  lastAttachmentReason:lastAttachment?.reason||null,lastTransport:lastAttachment?.transport||null,
+  signalReason:snapshot(document,location).reason}),
  message:m=>browser.runtime.sendMessage(m),refresh:()=>tick()});
 void tick();setInterval(()=>{void tick();},1000);
 

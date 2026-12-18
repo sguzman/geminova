@@ -46,3 +46,6 @@ User reported continuation stopping with composer-not-empty and Force Attach ret
 
 ### Version 0.1.3
 User diagnostics reported three file inputs and ambiguous-file-input. The HUD title now shows the installed version. Upload selection uses a clear nearby input or a file-only paste when ambiguous. Response detection supports explicit message content and standalone final markers. Fast new replies are preserved across manual activity. Offline tests pass. Live Gemini behavior remains unverified.
+
+### Version 0.1.4
+The supplied diagnostics showed zero recognized turns despite a visible Gemini response. Added a fallback using standalone markers and nearby response-rating actions, explicit new-chat submission tracking across navigation, and expanded upload confirmation. File input metadata and transport are included in redacted diagnostics. Live behavior remains unverified.
