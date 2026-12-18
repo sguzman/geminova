@@ -4,8 +4,8 @@ const selectors = Object.freeze({
   "composer": "[contenteditable], textarea",
   "send": "button.send-button, button[aria-label=\"Send message\"], button[aria-label=\"Send prompt\"], button[title=\"Send message\"], button[data-test-id=\"send-button\"]",
   "stop": "button.stop-button, button[aria-label=\"Stop response\"], button[aria-label=\"Stop generating\"], button[data-test-id=\"stop-button\"]",
-  "assistant": "model-response",
-  "user": "user-query",
+  "assistant": "model-response, message-content, [data-message-author-role='assistant']",
+  "user": "user-query, user-query-content, [data-message-author-role='user']",
   "feedback": "button[aria-label=\"Good response\"], button[aria-label=\"Bad response\"], button[data-test-id=\"good-response-button\"], button[data-test-id=\"bad-response-button\"]",
   "busy": "[aria-busy=\"true\"]",
   "alert": "[role=\"alert\"], [aria-modal=\"true\"], dialog[open]",
@@ -19,6 +19,8 @@ function classify(e) {
   if (!e.composer) return {state:"unknown",reason:"composer-not-ready"};
   if (e.latest==="assistant" && e.feedback && e.responseText && !e.responseBusy)
     return {state:"completed",reason:"latest-response-feedback"};
+  if (e.latest==="assistant" && e.finalMarker && !e.responseBusy)
+    return {state:"completed",reason:"latest-response-final-marker"};
   if (e.latest==="none") return {state:"idle",reason:"empty-conversation"};
   return {state:"unknown",reason:"no-positive-completion"};
 }
@@ -42,6 +44,17 @@ function standaloneRenderedMarker(text, terminalText) {
   const lastLine=s=>String(s||"").trimEnd().split(/\r?\n/).at(-1)?.trim()||"";
   const marker=lastLine(text);
   return /^\[\[[^\n]+\]\]$/.test(marker)&&lastLine(terminalText)===marker;
+}
+function renderedResponse(last) {
+  if(!last)return {text:"",standalone:false};
+  const bodySelector="message-content, .markdown, .response-content";
+  const bodies=last.matches(bodySelector)?[last]:topLevel(allVisible(last,bodySelector),bodySelector);
+  const body=bodies.length===1?bodies[0]:null;
+  const text=body?.innerText?.trimEnd()||"";
+  let terminal=body;
+  while(terminal){const children=Array.from(terminal.children).filter(n=>visible(n)&&n.innerText?.trim());if(!children.length)break;terminal=children.at(-1);}
+  const standalone=!!terminal&&standaloneRenderedMarker(text,terminal.innerText)&&!terminal.closest("pre,code,blockquote,li,table,details");
+  return {text,standalone};
 }
 
 function composerText(node) {
@@ -88,6 +101,8 @@ function collectEvidence(doc, loc) {
   const alert=allVisible(doc,selectors.alert).length>0;
   const login=!editor && allVisible(doc,selectors.signIn).length>0;
   const responseBusy=assistant && (last.getAttribute("aria-busy")==="true" || allVisible(last,selectors.busy).length>0);
+  const response=assistant?renderedResponse(last):null;
+  const finalMarker=!!response?.standalone&&/^(?:\[\[(?:CONTINUE|ALL_DONE|QA_REQUIRED|INPUT_REQUIRED|BLOCKED|CONTEXT_LIMIT|WAITING(?:: [1-9]\d*[smh])?)\]\])$/.test(response.text.split(/\r?\n/).at(-1)?.trim()||"");
   const draft=editor?!!composerText(editor).replace(/[\u200b\u200c\u200d\ufeff]/g,"").trim():null;
   return {
     supported, blocked:alert?"visible-alert-or-dialog":login?"sign-in-required":null,
@@ -96,7 +111,7 @@ function collectEvidence(doc, loc) {
     sendEnabled:sends.length===1&&!sends[0].disabled&&sends[0].getAttribute("aria-disabled")!=="true",
     latest:last?(assistant?"assistant":"user"):"none",
     feedback:assistant&&allVisible(last,selectors.feedback).length>0,
-    responseText:assistant&&!!(last.innerText||"").trim(), responseBusy:!!responseBusy,
+    responseText:assistant&&!!(last.innerText||"").trim(), responseBusy:!!responseBusy,finalMarker,
     draft, turnCount:turns.length
   };
 }

@@ -9,7 +9,24 @@ function fileSpec(text,now,nonce,maxBytes=8*1024*1024){
 
 function acceptsText(accept){return !accept||accept.split(",").map(s=>s.trim().toLowerCase()).some(s=>[".txt","text/plain","text/*","*/*"].includes(s));}
 
-function selectTransport(inputs){const available=inputs.filter(x=>!x.disabled&&!x.occupied&&acceptsText(x.accept));const named=available.filter(x=>x.name==="Filedata");if(named.length===1)return {kind:"input",index:named[0].index};if(named.length>1||available.length>1)return {kind:"hold",reason:"ambiguous-file-input"};return available.length===1?{kind:"input",index:available[0].index}:{kind:"paste-file"};}
+function selectTransport(inputs){
+ const available=inputs.filter(x=>!x.disabled&&!x.occupied&&acceptsText(x.accept)&&(x.distance===undefined||x.distance<=12));
+ const named=available.filter(x=>x.name==="Filedata"),pool=named.length?named:available;
+ if(pool.length===1)return {kind:"input",index:pool[0].index};
+ if(pool.length>1&&pool.every(x=>Number.isFinite(x.distance))){
+  const sorted=[...pool].sort((a,b)=>a.distance-b.distance);
+  if(sorted[1].distance-sorted[0].distance>=2)return {kind:"input",index:sorted[0].index};
+ }
+ // A file-only paste avoids assigning a file to an unrelated upload control.
+ return {kind:"paste-file"};
+}
+function treeDistance(a,b){
+ const ancestors=new Map();let n=a,d=0;
+ while(n&&d<24){ancestors.set(n,d++);n=n.parentElement;}
+ n=b;d=0;
+ while(n&&d<24){if(ancestors.has(n))return d+ancestors.get(n);n=n.parentElement;d++;}
+ return Infinity;
+}
 
 function checkAttachment(e){if(!e.sameComposer||e.blocked||e.draftChanged)return "interrupted";if(e.filenameVisible&&!e.busy)return "attached";return e.expired?"unconfirmed":"pending";}
 
@@ -46,7 +63,7 @@ async function forceAttach(){
   if(!spec.ok)return finish(spec);
   if(!editor.isConnected||editorForAttachment()!==editor||location.pathname!==path||composerText(editor)!==draft||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"composer-changed"});
   const inputs=composerFiles(document);
-  const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name})));
+  const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name,distance:treeDistance(editor,n)})));
   if(transport.kind==="hold")return finish({ok:false,reason:transport.reason});
   const file=new File([text],spec.name,{type:spec.type});
   const dt=new DataTransfer();dt.items.add(file);

@@ -43,3 +43,6 @@ User reported that the previous build required opening the toolbar popup and con
 ### Composer correction
 
 User reported continuation stopping with composer-not-empty and Force Attach returning composer-unavailable. Version 0.1.2 resolves the rich editor or an unambiguous textbox, permits completed responses without an empty-state send button, and waits briefly for the send button after insertion. HUD Settings includes redacted diagnostics. Offline tests pass. Actual Gemini DOM and upload behavior remain unverified.
+
+### Version 0.1.3
+User diagnostics reported three file inputs and ambiguous-file-input. The HUD title now shows the installed version. Upload selection uses a clear nearby input or a file-only paste when ambiguous. Response detection supports explicit message content and standalone final markers. Fast new replies are preserved across manual activity. Offline tests pass. Live Gemini behavior remains unverified.

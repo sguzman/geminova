@@ -42,6 +42,11 @@ function runTests(api,assert){
   const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
   const v=o({document:"doc2",manual:1});a.go(v);eq(a.go(v).send,false);
  });
+ test("fast reply after manual send remains eligible",()=>{
+  const a=f();a.arm();
+  const v=o({identity:"a2",count:4,manual:2});
+  eq(a.go(v).reason,"manual-activity");a.go(v);eq(a.go(v).send,true);
+ });
  return n;
 }
-test("26 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),26));
+test("27 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),27));

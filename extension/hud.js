@@ -48,6 +48,7 @@ function mountHud(api) {
  <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
+ root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
  const $=id=>root.getElementById(id);
  let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null;
  const notice=s=>{$("notice").textContent=s;};

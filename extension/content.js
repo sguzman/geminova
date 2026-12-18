@@ -14,12 +14,7 @@ function rawObservation(){
  const turns=topLevel(allVisible(document,selectors.assistant+","+selectors.user),selectors.assistant+","+selectors.user);
  const last=turns.at(-1),prior=turns.at(-2);
  const assistant=last?.matches(selectors.assistant);
- const bodyCandidates=assistant?topLevel(allVisible(last,"message-content, .markdown"),"message-content, .markdown"):[];
- const body=bodyCandidates.length===1?bodyCandidates[0]:null;
- const text=body?.innerText?.trimEnd()||"";
- let terminal=body;
- while(terminal){const children=Array.from(terminal.children).filter(n=>visible(n)&&n.innerText?.trim());if(!children.length)break;terminal=children.at(-1);}
- const standalone=!!terminal&&standaloneRenderedMarker(text,terminal.innerText)&&!terminal.closest("pre,code,blockquote,li,table,details");
+ const {text,standalone}=assistant?renderedResponse(last):{text:"",standalone:false};
  const marker=standalone?parseMarker(text,defaultSeconds):{kind:"hold",reason:"no-standalone-rendered-marker"};
  if(assistant&&requestsIn(last).length){marker.kind="hold";marker.reason="tool-request-awaiting-review";}
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
@@ -102,6 +97,7 @@ async function hudCommand(command){
 }
 hud=mountHud({command:hudCommand,attach:forceAttach,proposal,stage:stageResult,
  diagnostics:()=>({state:hudState,decision:lastView?.reason||null,...composerDiagnostics(document),
+  turns:rawObservation().count,latest:rawObservation().latest,marker:rawObservation().marker.kind,
   draftPresent:!!resolveComposer(document)&&!!composerText(resolveComposer(document)).trim(),
   attachmentPresent:composerHasAttachments(document),fileInputCount:composerFiles(document).length,
   lastAttachmentReason:lastAttachment?.reason||null,signalReason:snapshot(document,location).reason}),

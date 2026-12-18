@@ -7,6 +7,12 @@ const path=require("node:path");
 const context=vm.createContext({});
 vm.runInContext(readFileSync(path.join(__dirname,"../extension/signals.js"),"utf8")+"\nglobalThis.api={selectors,snapshot,classify};",context);
 const {selectors,snapshot}=context.api;
+test("a final marker is positive completion evidence unless generation is active",()=>{
+ const e={supported:true,composer:true,latest:"assistant",finalMarker:true};
+ assert.equal(context.api.classify(e).state,"completed");
+ assert.equal(context.api.classify({...e,stop:true}).state,"generating");
+ assert.equal(context.api.classify({...e,finalMarker:false}).state,"unknown");
+});
 function makeFixture(options={}) {
   const nodes=[];
   const doc={defaultView:{getComputedStyle:n=>({visibility:n.hidden?"hidden":"visible"})}};

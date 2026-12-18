@@ -37,7 +37,13 @@ function decide(s,tabId,o,now,command="tick"){
  if(command==="cancel"){t.pending=null;t.cancelled=o.identity;t.seenActivity=false;t.stable=null;t.stableCount=0;return finish("cancelled-current-turn");}
  if(!s.armed){t.pending=null;t.seenActivity=false;return finish("disarmed");}
  if(!o.conversation||!o.document){t.pending=null;return finish("no-stable-conversation");}
- if(t.manual!==o.manual){t.manual=o.manual;t.pending=null;t.seenActivity=false;t.stable=null;t.stableCount=0;t.baseline=o.identity;t.baseCount=o.count;if(o.latest==="user"||o.state==="generating")t.seenActivity=true;return finish("manual-activity");}
+ if(t.manual!==o.manual){
+  const newReply=o.latest==="assistant"&&o.state==="completed"&&!!o.identity&&o.identity!==t.baseline&&o.count>t.baseCount;
+  t.manual=o.manual;t.pending=null;t.seenActivity=false;t.stable=null;t.stableCount=0;
+  if(newReply){t.seenActivity=true;}
+  else {t.baseline=o.identity;t.baseCount=o.count;if(o.latest==="user"||o.state==="generating")t.seenActivity=true;}
+  return finish("manual-activity");
+ }
  if(o.state==="blocked"||o.draft!==false||o.attachment!==false){t.pending=null;t.seenActivity=false;t.baseline=o.identity;t.baseCount=o.count;t.stable=null;t.stableCount=0;return finish(o.state==="blocked"?"site-blocked":"composer-not-empty");}
  if(o.state==="generating"||o.latest==="user"){if(o.count>=t.baseCount)t.seenActivity=true;t.pending=null;t.stable=null;t.stableCount=0;return finish("awaiting-response");}
  if(o.state==="unknown"){t.stable=null;t.stableCount=0;return finish("site-uncertain");}
