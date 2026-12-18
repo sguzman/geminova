@@ -20,7 +20,12 @@ function decide(s,tabId,o,now,command="tick"){
  const k=String(tabId);let t=s.tabs[k];
  if(command==="disarm"){s.armed=false;for(const x of Object.values(s.tabs)){x.pending=null;x.seenActivity=false;x.reason="disarmed";}return {send:false,reason:"disarmed"};}
  if(command==="arm"){s.armed=true;s.tabs={};s.tabs[k]=tabSession(o);return {send:false,reason:"armed-awaiting-fresh-turn"};}
- if(!t||t.conversation!==o.conversation){t=s.tabs[k]=tabSession(o);if(command!=="resume")return {send:false,reason:t.reason};}
+ if(!t||t.conversation!==o.conversation){
+  const freshChat=!!t&&t.conversation===null&&!!o.conversation&&t.document===o.document&&o.count>0&&o.count<=2&&(o.manual>t.manual||o.latest==="user"||o.state==="generating");
+  t=s.tabs[k]=tabSession(o);
+  if(freshChat){t.baseline=null;t.baseCount=0;t.seenActivity=true;}
+  else if(command!=="resume")return {send:false,reason:t.reason};
+ }
  else if(t.document!==o.document){const {pending,flight,cancelled}=t;t=s.tabs[k]=tabSession(o);t.cancelled=cancelled;if(pending?.identity===o.identity)t.pending=pending;if(flight)t.flight=flight;}
  const finish=(reason,send=false)=>{t.reason=reason;return {reason,send,...(send?{identity:o.identity,conversation:o.conversation,text:s.continuationText}:{})};};
  if(t.flight){

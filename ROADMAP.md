@@ -21,7 +21,7 @@ G01 → G02 → G03 → G04 → G05. G01–G03 should be tested together in the 
 - Separate DOM adapter, pure signal classifier, continuation controller, attachment module, settings/storage, and optional native host. Shared code only where necessary within Geminova.
 - Plain JavaScript with dependency-free tests where practical; no npm toolchain by default. Use reproducible packaging and CI as available.
 - Lite Signals states: idle, generating, completed, blocked, unknown. Distinguish observed evidence from inferred state. Never infer completion merely from a timeout or an absent spinner.
-- Minimal popup or compact status/control surface; no comprehensive HUD. Keep controls familiar, arming explicit and persistent.
+- Movable, collapsible on-page HUD for status and controls. The toolbar popup remains available as a fallback. Keep controls familiar, arming explicit and persistent.
 - Native messaging for MCP is the initial design choice; confirm Firefox installation mechanics, transport feasibility, and tool schema handling before implementation. Local host is separate and optional.
 - No unrestricted page-to-shell bridge. Treat webpage/model text as untrusted; validate structured requests; deny unauthorized tools/paths; explicit approval for sensitive side effects and command execution; prevent duplicate/replayed calls; limit output and avoid logging secrets. No network listener by default. Return tool results only to the intended conversation with authorization. Never expose credentials to the page.
 - Stop on Gemini usage caps, authentication problems, errors or ambiguity; no attempts to evade service restrictions.
@@ -35,3 +35,7 @@ A single documented install procedure and packaged extension; all available auto
 G00–G04 implemented. G01–G03 previously passed offline CI in run 49695333323. G04 adds a Linux Firefox native host, Node.js stdio MCP transport, allowlisted tools, explicit per-proposal approval, durable duplicate prevention and a bundled example server. The host uses a limited JSON Schema subset and denies unknown constraints. Offline regression passed 36 tests, including an isolated native registration/frame check and MCP read and fixed command checks. G05 packages and documents the combined release checks. Candidate commit 18eb9aaecef2ce67fbae5ff5ddaec6304bb12e3e passed CI run 49967023722. Artifact 17075529407 (geminova-qa) contains the extension, local MCP package and checksums.
 
 Live Gemini DOM behavior, upload ingestion and Firefox native messaging remain unverified. Next: collect one combined report using docs/browser-qa.md and docs/local-mcp.md. Resolve evidenced failures offline where possible. Do not request repeated speculative QA. Release only after the gate is met.
+
+### On-page HUD correction
+
+User reported that the previous build required opening the toolbar popup and continuation only reached step 1. Added a draggable, collapsible HUD with persistent position, controls, settings and MCP review. Added handling for rendered soft breaks and the first turn of a newly armed chat. Offline tests pass. Live Gemini behavior remains unverified. Install builds/geminova-0.1.1-temporary.xpi and refresh Gemini.

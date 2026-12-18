@@ -37,6 +37,13 @@ function topLevel(nodes,selector) {
   return nodes.filter(n=>!n.parentElement?.closest(selector));
 }
 
+// Gemini can render a soft line break as <br> inside one paragraph.
+function standaloneRenderedMarker(text, terminalText) {
+  const lastLine=s=>String(s||"").trimEnd().split(/\r?\n/).at(-1)?.trim()||"";
+  const marker=lastLine(text);
+  return /^\[\[[^\n]+\]\]$/.test(marker)&&lastLine(terminalText)===marker;
+}
+
 function collectEvidence(doc, loc) {
   const supported=loc.origin==="https://gemini.google.com" && /^\/app(?:\/[^/]+)?\/?$/.test(loc.pathname);
   if (!supported) return {supported:false};

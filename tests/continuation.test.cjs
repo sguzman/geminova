@@ -30,6 +30,18 @@ function runTests(api,assert){
  test("cancel",()=>{const a=f();a.arm();const v=a.fresh();a.go(v);a.go(v,"cancel");eq(a.go(v).send,false);});
  test("manual activity",()=>{const a=f();a.arm();const v=a.fresh(p("[[WAITING: 5s]]"));a.go(v);a.go(v);a.advance(10000);eq(a.go({...v,manual:1}).send,false);});
  test("not ready",()=>{const a=f();a.arm();const v=a.fresh();a.go(v);eq(a.go({...v,ready:false}).send,false);});
+ test("new chat after arming can continue",()=>{
+  const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  const v=o({manual:1});a.go(v);eq(a.go(v).send,true);
+ });
+ test("opening an old chat does not continue",()=>{
+  const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  const v=o();a.go(v);eq(a.go(v).send,false);
+ });
+ test("new document does not inherit new chat activity",()=>{
+  const a=f();a.go(o({conversation:null,identity:null,count:0,latest:"none",state:"idle"}),"arm");
+  const v=o({document:"doc2",manual:1});a.go(v);eq(a.go(v).send,false);
+ });
  return n;
 }
-test("23 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),23));
+test("26 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),26));

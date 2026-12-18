@@ -1,9 +1,9 @@
 "use strict";
 const documentId=crypto.randomUUID();
-let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null;
+let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown";
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
- if(!e.isTrusted||internalEdit)return;
+ if(!e.isTrusted||internalEdit||e.composedPath().includes(hud?.host))return;
  const target=e.target;
  if(target?.closest?.(selectors.composer+","+selectors.send+","+attachmentSelector)||type==="paste"||type==="drop")manual++;
 },true);
@@ -19,7 +19,7 @@ function rawObservation(){
  const text=body?.innerText?.trimEnd()||"";
  let terminal=body;
  while(terminal){const children=Array.from(terminal.children).filter(n=>visible(n)&&n.innerText?.trim());if(!children.length)break;terminal=children.at(-1);}
- const standalone=!!terminal&&/^\[\[[^\n]+\]\]$/.test(terminal.innerText?.trim()||"")&&!terminal.closest("pre,code,blockquote,li,table,details");
+ const standalone=!!terminal&&standaloneRenderedMarker(text,terminal.innerText)&&!terminal.closest("pre,code,blockquote,li,table,details");
  const marker=standalone?parseMarker(text,defaultSeconds):{kind:"hold",reason:"no-standalone-rendered-marker"};
  if(assistant&&requestsIn(last).length){marker.kind="hold";marker.reason="tool-request-awaiting-review";}
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
@@ -54,6 +54,7 @@ async function tick(command="tick"){
  if(working||attaching)return {busy:true};working=true;
  try{
   const {raw,safe,expectedDigest}=await observation();
+  hudState=raw.state;
   const answer=await browser.runtime.sendMessage({type:"geminova:tick",observation:safe,command,expectedDigest,expectedText});
   if(answer?.view){lastView=answer.view;expectedText=lastView.continuationText;defaultSeconds=lastView.defaultSeconds;}
   if(answer?.send){
@@ -63,7 +64,7 @@ async function tick(command="tick"){
   }
   return {state:raw.state,reason:raw.stateReason,view:lastView};
  }catch{return {state:"unknown",reason:"continuation-adapter-error",view:lastView};}
- finally{working=false;}
+ finally{working=false;hud?.update(lastView,hudState);}
 }
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id||sender.tab)return undefined;
@@ -74,5 +75,15 @@ browser.runtime.onMessage.addListener((m,sender)=>{
  if(m?.type==="geminova:command"&&["arm","disarm","resume","cancel","reset"].includes(m.command))return tick(m.command);
  return undefined;
 });
+async function hudCommand(command){
+ if(command==="disarm"){
+  lastView=await browser.runtime.sendMessage({type:"geminova:page-disarm"});
+  hud?.update(lastView,hudState);return {};
+ }
+ for(let i=0;working&&i<40;i++)await new Promise(r=>setTimeout(r,50));
+ return tick(command);
+}
+hud=mountHud({command:hudCommand,attach:forceAttach,proposal,stage:stageResult,
+ message:m=>browser.runtime.sendMessage(m),refresh:()=>tick()});
 void tick();setInterval(()=>{void tick();},1000);
 

@@ -1,0 +1,131 @@
+"use strict";
+// The HUD lives in a closed shadow root to isolate it from Gemini's styles.
+function mountHud(api) {
+ const host=document.createElement("div");
+ host.setAttribute("data-geminova-hud","1");
+ const set=(key,value)=>host.style.setProperty(key,value,"important");
+ set("all","initial");set("position","fixed");set("z-index","2147483647");
+ set("top","90px");set("right","16px");set("left","auto");set("display","block");
+ const root=host.attachShadow({mode:"closed"});
+ root.innerHTML=`
+ <style>
+ *{box-sizing:border-box}
+ .panel{font:13px/1.4 system-ui,sans-serif;color:#e9edf5;background:#20242e;border:1px solid #495166;border-radius:12px;width:260px;max-width:calc(100vw - 12px);box-shadow:0 4px 18px #0005;overflow:hidden;color-scheme:dark;text-align:left}
+ .bar{display:flex;align-items:center;background:#303747;padding:4px 8px;gap:6px}
+ .handle{flex:1;cursor:grab;touch-action:none;user-select:none;font-weight:650;letter-spacing:.02em;padding:3px}
+ .handle:active{cursor:grabbing}
+ .body{padding:10px;max-height:min(70vh,580px);overflow:auto}
+ .row{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+ button,input,textarea{font:inherit;color:inherit}
+ button{background:#363e4f;border:1px solid #59647a;border-radius:6px;padding:4px 8px;cursor:pointer}
+ button:hover{background:#46516a}
+ button:disabled{opacity:.45;cursor:default}
+ button:focus-visible,input:focus-visible,.handle:focus-visible{outline:2px solid #90b7ff}
+ .primary{background:#285caa;border-color:#5085d0}
+ .status{font-weight:600;color:#a9c7ff}
+ .muted{color:#b8c1d1;overflow-wrap:anywhere}
+ details{margin-top:7px;border-top:1px solid #495166;padding-top:5px}
+ summary{cursor:pointer}
+ label{display:block;margin-top:5px}
+ input,textarea{width:100%;background:#171b23;border:1px solid #59647a;border-radius:5px;padding:4px}
+ pre,textarea{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}
+ [hidden]{display:none!important}
+ </style>
+ <section class="panel" aria-label="Geminova controls">
+ <header class="bar"><span class="handle" tabindex="0" title="Drag to move, or use arrow keys">⠿ Geminova</span><button id="collapse" title="Minimize HUD">−</button></header>
+ <div class="body" id="body">
+ <div id="status" class="status" role="status">Checking…</div>
+ <div id="decision" class="muted"></div><div id="countdown" class="muted"></div>
+ <div class="row"><button class="primary" id="toggle">Arm</button><button id="resume">Resume</button><button id="cancel">Cancel</button><button id="reset" hidden>Reset send</button></div>
+ <div class="row"><button id="attach">Force Attach</button></div><div id="notice" class="muted" role="status"></div>
+ <details><summary>Settings</summary>
+ <label>Default wait (seconds)<input id="seconds" type="number" min="1" max="86400"></label>
+ <label>Continuation text<input id="text" maxlength="200"></label>
+ <div class="row"><button id="save">Save</button></div></details>
+ <details><summary>Local MCP</summary>
+ <label>Configured server<input id="server" maxlength="64" placeholder="local"></label>
+ <div class="row"><button id="list">List tools</button><button id="review">Review proposal</button></div>
+ <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
+ <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
+ </details></div></section>`;
+ const $=id=>root.getElementById(id);
+ let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null;
+ const notice=s=>{$("notice").textContent=s;};
+ const trusted=(id,fn)=>$(id).addEventListener("click",e=>{if(e.isTrusted)void fn(e).catch(()=>notice("Action failed. Check the current state."));});
+ function update(v,state) {
+  if(!host.isConnected&&document.documentElement)document.documentElement.append(host);
+  if(v)view=v;
+  $("status").textContent=(view?.armed?"Armed":"Disarmed")+" · "+(state||"unknown");
+  $("decision").textContent=view?.reason||"";
+  $("countdown").textContent=view?.due?"Retry in "+Math.max(0,Math.ceil((view.due-Date.now())/1000))+"s":"";
+  $("toggle").textContent=view?.armed?"Disarm":"Arm";
+  $("resume").disabled=!view?.armed||state!=="completed"||!!view?.uncertain;
+  $("cancel").disabled=!view?.armed;$("reset").hidden=!view?.uncertain;
+  if(view&&!initialized){$("seconds").value=view.defaultSeconds;$("text").value=view.continuationText;initialized=true;}
+ }
+ trusted("toggle",async()=>{await api.command(view?.armed?"disarm":"arm");await api.refresh();});
+ for(const id of ["resume","cancel","reset"])trusted(id,async()=>{const r=await api.command(id);notice(r?.busy?"Busy. Try again.":"");await api.refresh();});
+ trusted("attach",async()=>{const r=await api.attach();notice((r.ok?"Attached: ":"Attachment: ")+r.reason);});
+ trusted("save",async()=>{
+  const v=await api.message({type:"geminova:page-settings",seconds:Number($("seconds").value),text:$("text").value});
+  view=v;notice("Settings saved.");await api.refresh();
+ });
+ trusted("collapse",async()=>{collapsed=!collapsed;$("body").hidden=collapsed;$("collapse").textContent=collapsed?"+":"−";$("collapse").title=collapsed?"Expand HUD":"Minimize HUD";});
+ const clearReview=()=>{reviewed=null;$("run").disabled=true;};
+ $("server").addEventListener("input",clearReview);
+ const preview=x=>{$("preview").textContent=JSON.stringify(x,null,2);};
+ trusted("list",async()=>{
+  if(toolBusy)return;clearReview();toolBusy=true;
+  try{const r=await api.message({type:"geminova:page-mcp",operation:"list",server:$("server").value.trim()});preview(r.ok?r.result:r.error);}
+  finally{toolBusy=false;}
+ });
+ trusted("review",async()=>{
+  if(toolBusy)return;clearReview();
+  const r=await api.proposal();if(!r.ok){notice(r.reason);return;}
+  preview(r.request);reviewed=r;$("run").disabled=false;notice("Review the tool and arguments before approving.");
+ });
+ trusted("run",async()=>{
+  if(toolBusy||!reviewed)return;
+  const selected=reviewed;clearReview();toolBusy=true;$("result").hidden=true;
+  try{
+   const fresh=await api.proposal();
+   if(!fresh.ok||fresh.identity!==selected.identity){notice("Proposal changed. Review again.");return;}
+   notice("Running approved tool…");
+   const r=await api.message({type:"geminova:page-mcp",operation:"call",...selected.request,identity:selected.identity});
+   const result=JSON.stringify(r.ok?r.result:{error:r.error},null,2);
+   $("result").value=result;$("result").hidden=false;
+   if(!r.ok){notice("Tool request failed or outcome uncertain.");return;}
+   const staged=await api.stage({identity:selected.identity,text:"Local MCP result (untrusted tool output):\n"+result});
+   notice(staged.ok?"Result staged for manual sending.":"Copy the result below into Gemini.");
+  }finally{toolBusy=false;}
+ });
+ function place(x,y) {
+  const rect=host.getBoundingClientRect();
+  x=Math.max(0,Math.min(x,Math.max(0,innerWidth-rect.width)));
+  y=Math.max(0,Math.min(y,Math.max(0,innerHeight-rect.height)));
+  set("right","auto");set("left",x+"px");set("top",y+"px");position={x,y};
+ }
+ const savePosition=()=>{if(position)void browser.storage.local.set({geminovaHudPosition:position}).catch(()=>{});};
+ let drag=null;
+ const handle=root.querySelector(".handle");
+ handle.addEventListener("pointerdown",e=>{
+  if(!e.isTrusted||e.button!==0||drag)return;
+  const r=host.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX-r.left,y:e.clientY-r.top};
+  handle.setPointerCapture(e.pointerId);e.preventDefault();
+ });
+ handle.addEventListener("pointermove",e=>{if(drag&&e.pointerId===drag.id)place(e.clientX-drag.x,e.clientY-drag.y);});
+ const end=e=>{if(drag&&e.pointerId===drag.id){drag=null;savePosition();}};
+ handle.addEventListener("pointerup",end);handle.addEventListener("pointercancel",end);handle.addEventListener("lostpointercapture",end);
+ handle.addEventListener("keydown",e=>{
+  const d={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
+  if(!d||!e.isTrusted)return;e.preventDefault();const r=host.getBoundingClientRect();place(r.left+d[0],r.top+d[1]);savePosition();
+ });
+ window.addEventListener("resize",()=>{if(position)place(position.x,position.y);});
+ document.documentElement.append(host);
+ void browser.storage.local.get("geminovaHudPosition").then(s=>{
+  const p=s.geminovaHudPosition;
+  if(!position&&Number.isFinite(p?.x)&&Number.isFinite(p?.y))place(p.x,p.y);
+ }).catch(()=>{});
+ return {host,update};
+}
+if(typeof module!=="undefined")module.exports={mountHud};
