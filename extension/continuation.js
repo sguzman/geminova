@@ -16,6 +16,13 @@ function initialStore(){return {armed:false,defaultSeconds:300,continuationText:
 
 function tabSession(o){return {conversation:o.conversation||null,baseline:o.identity||null,baseCount:o.count||0,seenActivity:false,document:o.document||null,manual:o.manual||0,pending:null,flight:null,stable:null,stableCount:0,reason:"baseline-established",marker:null,cancelled:null};}
 
+function releaseUndispatched(s,tabId,identity){
+ const t=s.tabs[String(tabId)];
+ if(!t||t.flight?.identity!==identity||s.journal[identity]?.status!=="reserved")return false;
+ s.journal[identity].status="not-dispatched";t.flight=null;t.pending=null;t.seenActivity=false;
+ t.reason="send-not-attempted";return true;
+}
+
 function decide(s,tabId,o,now,command="tick"){
  const k=String(tabId);let t=s.tabs[k];
  if(command==="disarm"){s.armed=false;for(const x of Object.values(s.tabs)){x.pending=null;x.seenActivity=false;x.reason="disarmed";}return {send:false,reason:"disarmed"};}

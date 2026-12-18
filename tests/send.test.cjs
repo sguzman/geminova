@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
-const {sendMeaning,excludedButton,chooseSendControl}=require("../extension/send.js");
+const {sendMeaning,excludedButton,chooseSendControl,dispatchGuard}=require("../extension/send.js");
 function button(label,options={}){
  const attrs={"aria-label":label,...options.attrs};
  return {disabled:!!options.disabled,innerHTML:options.html||"",textContent:"",
@@ -25,4 +25,13 @@ test("disabled and ambiguous send controls are held",()=>{
  const a=button("Send"),b=button("Send message"),c=button("Send",{disabled:true});
  assert.equal(chooseSendControl([a,b],new Map()),null);
  assert.equal(chooseSendControl([c],new Map()),null);
+});
+test("dispatch checks response and draft rather than editor node identity",()=>{
+ const expected={conversation:"/app/a",count:2,text:"[[CONTINUE]]",textToSend:"Continue"};
+ const current={conversation:"/app/a",count:2,text:"[[CONTINUE]]",latest:"assistant"};
+ assert.equal(dispatchGuard(current,expected,2,2,"Continue"),null);
+ assert.equal(dispatchGuard(current,expected,3,2,"Continue"),"user-interaction");
+ assert.equal(dispatchGuard(current,expected,2,2,"edited"),"draft-changed");
+ assert.equal(dispatchGuard({...current,conversation:"/app/b"},expected,2,2,"Continue"),"conversation-changed");
+ assert.equal(dispatchGuard({...current,text:"new"},expected,2,2,"Continue"),"response-changed");
 });

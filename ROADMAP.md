@@ -52,3 +52,6 @@ The supplied diagnostics showed zero recognized turns despite a visible Gemini r
 
 ### Version 0.1.5
 The user reported that Continue was inserted but remained unsent. Added composer-scoped send control detection, including newly enabled or changed arrow buttons, with ambiguity and disarm safeguards. The HUD reports a held draft. Offline tests pass. Live sending remains unverified.
+
+### Version 0.1.6
+The user reported a held draft after insertion. Dispatch now tolerates editor replacement, narrowly ignores extension-owned input events, checks the composer under main, and can try the focused Enter handler once. Pre-dispatch failures release only their exact reservation while retaining the journal entry. Attempted submissions remain held until acknowledged. Live behavior remains unverified.

@@ -1,11 +1,13 @@
 "use strict";
 const documentId=crypto.randomUUID();
-let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="",lastDispatch=null;
+let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="",lastDispatch=null,ownedDraft=null;
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
  if(!e.isTrusted||internalEdit||e.composedPath().includes(hud?.host))return;
  const target=e.target;
  const editor=resolveComposer(document);
+ if(type==="input"&&ownedDraft&&Date.now()<ownedDraft.until&&editor&&
+  (target===editor||editor.contains(target))&&composerText(editor).trim()===ownedDraft.text)return;
  const sending=editor&&((type==="click"&&!!target?.closest?.(selectors.send))||
   (type==="keydown"&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!!target?.closest?.(selectors.composer)));
  if(sending&&composerText(editor).trim()){
@@ -44,33 +46,50 @@ async function submit(grant,before){
  if(attaching)return false;
  const now=rawObservation();
  if(!unchanged(before,now)||now.state!=="completed"||!now.ready||now.conversation!==grant.conversation||!["continue","wait"].includes(now.marker.kind))return false;
- const editor=resolveComposer(document);if(!editor)return false;
+ let editor=resolveComposer(document);if(!editor)return false;
  editor.focus();
  if(rawObservation().manual!==before.manual||rawObservation().draft!==false)return false;
  const controls=captureSendControls(editor);
- // Browser editing API preserves the site's input pipeline. Do not synthesize Enter or retry.
+ const ownership={text:grant.text,until:Date.now()+3000};ownedDraft=ownership;
+ setTimeout(()=>{if(ownedDraft===ownership)ownedDraft=null;},3100);
  let inserted=false;internalEdit=true;try{inserted=document.execCommand("insertText",false,grant.text);}finally{internalEdit=false;}if(!inserted)return false;
  lastDispatch="draft-inserted";
- // Gemini may only render the send button after processing the inserted draft.
+ const expected={conversation:grant.conversation,count:before.count,text:before.text,textToSend:grant.text};
+ const check=()=>{
+  const current=rawObservation(),active=resolveComposer(document);
+  if(attaching)return {reason:"attachment-in-progress"};
+  if(!active)return {reason:"composer-unavailable",wait:true};
+  const reason=dispatchGuard(current,expected,manual,before.manual,composerText(active).trim());
+  if(reason)return {reason,wait:reason==="response-changed"||reason==="draft-changed"&&!composerText(active).trim()};
+  if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return {reason:"site-busy-or-blocked"};
+  return {editor:active};
+ };
+ // Gemini may replace the editor and send control while rendering the draft.
  for(let i=0;i<15;i++){
-  const now=rawObservation(),button=resolveSendControl(editor,controls);
-  if(now.conversation!==grant.conversation||now.count!==before.count||now.text!==before.text||
-   now.latest!=="assistant"||manual!==before.manual||resolveComposer(document)!==editor||
-   composerText(editor).trim()!==grant.text||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
-  if(button){
-   const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
-   const current=rawObservation();
-   if(attaching||!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||
-    current.text!==before.text||current.count!==before.count||current.latest!=="assistant"||
-    manual!==before.manual||location.pathname.replace(/\/$/,"")!==grant.conversation||
-    resolveComposer(document)!==editor||composerText(editor).trim()!==grant.text||
-    resolveSendControl(editor,controls)!==button||!buttonEnabled(button)||
-    allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return false;
-   lastSentText=grant.text;lastDispatch="clicked";button.click();return true;
+  const checked=check();
+  if(checked.reason&&!checked.wait){lastDispatch=checked.reason;return false;}
+  if(checked.editor){
+   editor=checked.editor;
+   const button=resolveSendControl(editor,controls);
+   if(button){
+    const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+    const final=check();
+    if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||!final.editor||
+     resolveSendControl(final.editor,controls)!==button||!buttonEnabled(button)){lastDispatch=final.reason||"dispatch-recheck-held";return false;}
+    lastSentText=grant.text;lastDispatch="click-attempted";button.click();return true;
+   }
   }
   await new Promise(r=>setTimeout(r,100));
  }
- lastDispatch="send-control-not-found";return false;
+ // Try the composer's own Enter handler once when no send control is identifiable.
+ const store=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1,final=check();
+ if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||!final.editor){lastDispatch=final.reason||"dispatch-recheck-held";return false;}
+ final.editor.focus();
+ const recheck=check();
+ if(!recheck.editor||recheck.editor!==final.editor){lastDispatch=recheck.reason||"composer-changed";return false;}
+ lastSentText=grant.text;lastDispatch="enter-attempted";
+ recheck.editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
+ return true;
 }
 async function tick(command="tick"){
  if(working||attaching)return {busy:true};working=true;
@@ -84,7 +103,10 @@ async function tick(command="tick"){
    const stored=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
    if(stored?.armed&&stored.journal?.[answer.identity]?.status==="reserved"&&stored.continuationText===answer.text){
     const sent=await submit(answer,raw);
-    if(!sent&&["draft-inserted","send-control-not-found"].includes(lastDispatch))hud?.notice("Send held. Check the draft before sending manually.");
+    if(!sent){
+     await browser.runtime.sendMessage({type:"geminova:dispatch-not-attempted",identity:answer.identity});
+     hud?.notice("Send held: "+lastDispatch+". Check the draft.");
+    }else hud?.notice("Submission attempted. Waiting for Gemini.");
    }
   }
   return {state:raw.state,reason:raw.stateReason,view:lastView};

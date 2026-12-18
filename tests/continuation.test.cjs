@@ -1,7 +1,7 @@
 "use strict";
 const {readFileSync}=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),{test}=require("node:test"),path=require("node:path");
 const ctx=vm.createContext({});
-vm.runInContext(readFileSync(path.join(__dirname,"../extension/continuation.js"),"utf8")+"\nglobalThis.api={parseMarker,initialStore,decide};",ctx);
+vm.runInContext(readFileSync(path.join(__dirname,"../extension/continuation.js"),"utf8")+"\nglobalThis.api={parseMarker,initialStore,decide,releaseUndispatched};",ctx);
 function runTests(api,assert){
  const {parseMarker:p,initialStore,decide}=api;let n=0;
  const test=(name,fn)=>{fn();n++;};const eq=(a,b)=>assert(a===b,JSON.stringify({a,b}));
@@ -61,3 +61,13 @@ function runTests(api,assert){
  return n;
 }
 test("29 deterministic continuation cases",()=>assert.equal(runTests(ctx.api,(ok,msg)=>assert.ok(ok,msg)),29));
+test("only the exact unattempted reservation can be released",()=>{
+ const s=ctx.api.initialStore();s.tabs["1"]={flight:{identity:"a"},pending:null};
+ s.journal.a={status:"reserved"};
+ assert.equal(ctx.api.releaseUndispatched(s,1,"b"),false);
+ assert.equal(ctx.api.releaseUndispatched(s,2,"a"),false);
+ assert.equal(ctx.api.releaseUndispatched(s,1,"a"),true);
+ assert.equal(s.journal.a.status,"not-dispatched");
+ assert.equal(s.tabs["1"].flight,null);
+ assert.equal(ctx.api.releaseUndispatched(s,1,"a"),false);
+});

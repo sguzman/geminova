@@ -14,12 +14,13 @@ function excludedButton(label) {
 function buttonEnabled(b){return !b.disabled&&b.getAttribute("aria-disabled")!=="true";}
 function nearbyButtons(editor) {
  const er=editor.getBoundingClientRect(),found=new Set();let scope=editor.parentElement;
- for(let depth=0;scope&&depth<10&&!scope.matches("body,html,main");depth++,scope=scope.parentElement){
+ for(let depth=0;scope&&depth<16&&!scope.matches("body,html");depth++,scope=scope.parentElement){
   for(const b of allVisible(scope,"button")){
    if(b.closest(selectors.assistant+","+selectors.user)||b.hasAttribute("aria-haspopup")||b.hasAttribute("aria-expanded"))continue;
    const r=b.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
    if(x>=er.left&&x<=er.right+120&&y>=er.top-70&&y<=er.bottom+120)found.add(b);
   }
+  if(scope.matches("main"))break;
  }
  return [...found];
 }
@@ -44,4 +45,11 @@ function resolveSendControl(editor,before){
  const nearRight=new Set(buttons.filter(b=>{const q=b.getBoundingClientRect();return (q.left+q.right)/2>=r.right-80;}));
  return chooseSendControl(buttons,before,nearRight);
 }
-if(typeof module!=="undefined")module.exports={sendMeaning,excludedButton,chooseSendControl};
+function dispatchGuard(current,expected,manual,initialManual,draft){
+ if(current.conversation!==expected.conversation)return "conversation-changed";
+ if(current.count!==expected.count||current.text!==expected.text||current.latest!=="assistant")return "response-changed";
+ if(manual!==initialManual)return "user-interaction";
+ if(draft!==expected.textToSend)return "draft-changed";
+ return null;
+}
+if(typeof module!=="undefined")module.exports={sendMeaning,excludedButton,chooseSendControl,dispatchGuard};
