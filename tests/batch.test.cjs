@@ -7,7 +7,7 @@ function fixture({armed=true,dryRun=false,failIndex=-1,ack="user",fast=false}={}
  let draftText="";
  const calls=[],events=[],editor={focus(){}},raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"proposal",manual:1,draft:false,attachment:false};
  function sent(){
-  draftText="";raw.draft=false;
+  raw.user=draftText;draftText="";raw.draft=false;
   if(ack==="user"){raw.count++;raw.latest="user";}
   if(ack==="response"){raw.text="new response";} 
  }
@@ -129,4 +129,14 @@ test("an uncertain native outcome is never resumed",async()=>{
  const f=fixture({failIndex:1});await f.ctx.run(f.selected);
  assert.equal((await f.ctx.cache(f.id)).status,"interrupted");
  assert.equal((await f.ctx.run(f.selected)).ok,false);assert.equal(f.calls.length,2);
+});
+test("rendered text and turn count changes do not stop an owned draft on the same turn",async()=>{
+ const f=fixture();f.raw.mcpTurn="turn-1";
+ setTimeout(()=>{f.raw.text="different JSON view";f.raw.count=1;},2);
+ assert.equal((await f.ctx.run(f.selected)).acknowledged,true);
+});
+test("a different turn or manual draft activity still stops submission",async()=>{
+ const f=fixture();f.raw.mcpTurn="turn-1";
+ setTimeout(()=>{f.raw.mcpTurn="turn-2";},2);
+ assert.equal((await f.ctx.run(f.selected)).ok,false);assert.equal(f.events.includes("send"),false);
 });

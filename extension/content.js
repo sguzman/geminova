@@ -14,7 +14,7 @@ for(const type of ["input","paste","drop","change","click","keydown"])document.a
  const target=e.target;
  const editor=resolveComposer(document);
  if(type==="input"&&ownedDraft&&Date.now()<ownedDraft.until&&editor&&
-  (target===editor||editor.contains(target))&&composerText(editor).trim()===ownedDraft.text)return;
+  (target===editor||editor.contains(target))&&(composerText(editor).trim()===ownedDraft.text||ownedDraft.matches?.()))return;
  const clicked=type==="click"?target?.closest?.("button,[role=button]"):null;
  const sending=editor&&((type==="click"&&(!!target?.closest?.(selectors.send)||!!clicked&&resolveSendControl(editor,new Map())===clicked))||
   (type==="keydown"&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!!target?.closest?.(selectors.composer)));

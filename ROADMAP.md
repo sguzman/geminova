@@ -224,3 +224,13 @@ The 0.3.8 live test confirmed one successful tool batch and reported a stalled r
 - [ ] Verify consecutive live batches in Firefox/Gemini.
 
 The 0.3.9 report showed a local tool outcome warning. The exact native error was not visible in the screenshot. Unknown native outcomes remain blocked from automatic retry.
+
+### Version 0.3.11 — Stable send guard
+
+- [x] Compare the stable MCP turn token during waits instead of rendered text and count.
+- [x] Recognize extension-owned draft input across editor formatting changes.
+- [x] Recheck the actual proposal before submitting the staged results.
+- [x] Test changing rendered views and genuine turn changes offline.
+- [ ] Verify intermittent arming behavior in live Firefox/Gemini.
+
+The user confirmed automatic payload submission with 0.3.10. The intermittent hold was consistent with a rendered-text/count change during the send guard.

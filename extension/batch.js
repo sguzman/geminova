@@ -40,6 +40,11 @@ function batchDraftMatches(editor,record){
   try{return JSON.stringify(JSON.parse(text.slice(prefix.length).trim()))===expected;}catch{return false;}
  });
 }
+function sameMcpTurn(current,initial){
+ if(current.conversation!==initial.conversation||current.mcpPending)return false;
+ if(initial.mcpTurn)return current.mcpTurn===initial.mcpTurn;
+ return current.count===initial.count&&current.text===initial.text;
+}
 function batchAckEvidence(now,initial,expected){
  const norm=t=>String(t||"").replace(/\r\n/g,"\n").trim();
  if(now.conversation!==initial.conversation||now.draft!==false||now.attachment)return "none";
@@ -121,10 +126,11 @@ async function runMcpBatch(selected,{automatic=false}={}){
   const guard=async()=>{
    const current=rawObservation(),s=await settings();
    if(batchCancelled||!s?.armed||automatic&&!s.autoApproveMcp)return "Batch stopped or disarmed.";
-   if(current.conversation!==initial.conversation||current.count!==initial.count||current.text!==initial.text||
-      current.latest!=="assistant"||current.state!=="completed"||current.manual!==initial.manual||
-      (expectedDraft===null?current.draft!==false&&!recovering:!batchDraftMatches(resolveComposer(document),record))||
-      current.attachment)return "Conversation or composer changed.";
+   if(!sameMcpTurn(current,initial)||current.latest!=="assistant"||current.state!=="completed")
+    return "Conversation changed.";
+   if(current.manual!==initial.manual)return "Manual activity detected.";
+   if(current.attachment||(expectedDraft===null?current.draft!==false&&!recovering:!batchDraftMatches(resolveComposer(document),record)))
+    return "Composer changed.";
    if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return "Gemini is busy or blocked.";
    return null;
   };
@@ -140,7 +146,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
   expectedDraft=text;
   if(!recovering){
    active.focus();
-   const ownership={text:expectedDraft,until:Date.now()+3000};ownedDraft=ownership;
+   const ownership={text:expectedDraft,until:Date.now()+3000,matches:()=>batchDraftMatches(resolveComposer(document),record)};ownedDraft=ownership;
    setTimeout(()=>{if(ownedDraft===ownership)ownedDraft=null;},3100);
    internalEdit=true;
    try{document.execCommand("insertText",false,text);}finally{internalEdit=false;}
@@ -170,6 +176,11 @@ async function runMcpBatch(selected,{automatic=false}={}){
    return report(reason||"Sending disabled. Text held.");
   }
   phase="send preflight";
+  const verified=await batchTimeout(proposal(),10000);
+  if(!verified.ok||!sameBatch(verified,fresh)){
+   record.status="staged";await saveBatch(selected.identity,record);
+   return report("Proposal changed. Results remain cached.");
+  }
   const liveEditor=resolveComposer(document);
   const deliveryReady=ed=>batchDraftMatches(ed,record)&&!composerHasAttachments(document);
   if(!deliveryReady(liveEditor)){
@@ -231,4 +242,4 @@ async function runMcpBatch(selected,{automatic=false}={}){
   return report("Batch stopped during "+phase+" ("+kind+"). Inspect cached results and the composer before retrying.");
  }finally{batchBusy=false;batchCancelled=false;}
 }
-if(typeof module!=="undefined")module.exports={validBatchId,batchFileText,batchDraftText,batchDraftMatches,sameBatch,batchAckEvidence};
+if(typeof module!=="undefined")module.exports={validBatchId,sameMcpTurn,batchFileText,batchDraftText,batchDraftMatches,sameBatch,batchAckEvidence};
