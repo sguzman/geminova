@@ -11,7 +11,7 @@ function fixture({armed=true,dryRun=false,failIndex=-1}={}){
   async set(o){Object.assign(data,structuredClone(o));},
   async remove(k){delete data[k];}
  }},runtime:{async sendMessage(m){calls.push(m);events.push("call");return m.index===failIndex?{ok:false,error:"uncertain"}:{ok:true,result:{content:[{type:"text",text:m.name}]}};}}};
- const ctx=vm.createContext({browser,TextEncoder,Date,setTimeout,Promise,document:{},location:{pathname:"/app/a"},attaching:false,
+ const ctx=vm.createContext({browser,TextEncoder,Date,setTimeout,clearTimeout,Promise,document:{},location:{pathname:"/app/a"},attaching:false,
   hud:{notice(){}},proposal:async()=>selected,rawObservation:()=>({...raw}),resolveComposer:()=>editor,
   captureSendControls:()=>new Map(),composerText:()=>"",selectors:{},allVisible:()=>[],
   async uploadTextAttachment(text,spec){events.push("upload");assert.match(text,/Local MCP results/);assert.match(spec.name,/\.txt$/);raw.attachment=true;return {ok:true};},

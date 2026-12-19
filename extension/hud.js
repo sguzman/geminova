@@ -47,15 +47,20 @@ function mountHud(api) {
  <details id="mcpDetails"><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
  <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
- <pre id="preview"></pre><button id="run" disabled>Approve batch and send results</button>
+ <pre id="preview"></pre><button type="button" id="run" disabled>Approve batch and send results</button>
+ <div id="runStatus" class="muted" role="status" aria-live="polite"></div>
  <div class="row"><button id="downloadCache" hidden>Save cached results</button><button id="clearCache" hidden>Clear cache</button></div>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
  const $=id=>root.getElementById(id);
- let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null,listed=null,lastSuggested=null;
- const notice=s=>{$("notice").textContent=s;};
- const trusted=(id,fn)=>$(id).addEventListener("click",e=>{if(e.isTrusted)void fn(e).catch(()=>notice("Action failed. Check the current state."));});
+ let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,runActive=false,position=null,listed=null,lastSuggested=null;
+ const notice=s=>{$("notice").textContent=s;if(runActive)$("runStatus").textContent=s;};
+ const runNotice=s=>{$("runStatus").textContent=s;notice(s);};
+ const trusted=(id,fn)=>$(id).addEventListener("click",e=>{
+  if(!e.isTrusted)return;
+  void fn(e).catch(()=>notice("Action failed. Check the current state."));
+ });
  function update(v,state) {
   if(!host.isConnected&&document.documentElement)document.documentElement.append(host);
   if(v)view=v;
@@ -124,16 +129,36 @@ function mountHud(api) {
   const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
   await showReview(r);notice("Review all tools and arguments before approving.");
  });
- trusted("run",async()=>{
-  if(toolBusy||!reviewed)return;
-  const selected=reviewed;clearReview();toolBusy=true;$("result").hidden=true;
+ async function approveBatch(){
+  runNotice("Approval received. Checking the proposal…");
+  if(toolBusy){runNotice("Another MCP operation is still running. Wait for it to finish.");return;}
+  if(!reviewed){runNotice("Select Review proposal before approving.");return;}
+  const selected=reviewed;clearReview();toolBusy=true;runActive=true;$("result").hidden=true;
   try{
    const r=await api.runBatch(selected);
-   if(!r.ok)notice(r.reason||"Batch held. Inspect the composer and cache.");
-   else if(r.staged)notice("Dry run: attachment staged, never sent.");
-   else notice("MCP attachment submission acknowledged.");
+   if(!r.ok)runNotice(r.reason||"Batch held. Inspect the composer and cache.");
+   else if(r.staged)runNotice("Dry run: attachment staged, never sent.");
+   else runNotice("MCP attachment submission acknowledged.");
    if(!r.ok||r.staged)await showReview(selected);
-  }finally{toolBusy=false;}
+  }finally{toolBusy=false;runActive=false;}
+ }
+ // Gemini can intercept bubbling clicks. Handle the trusted approval in window
+ // capture, and isolate its pointer events from the page's composer handlers.
+ const approvalHit=e=>{
+  if(!e.isTrusted||!e.composedPath().includes(host))return false;
+  const button=$("run");
+  const hit=e.type==="click"&&e.detail===0?root.activeElement:root.elementFromPoint?.(e.clientX,e.clientY);
+  return !!hit&&(hit===button||button.contains(hit));
+ };
+ for(const type of ["pointerdown","pointerup","click"])window.addEventListener(type,e=>{
+  if(!approvalHit(e))return;
+  e.stopPropagation();
+  if(type==="click"&&!$("run").disabled)void approveBatch().catch(()=>runNotice("Approval failed. Review the proposal again."));
+ },true);
+ // Fall back to the target listener if hit testing cannot identify the button.
+ $("run").addEventListener("click",e=>{
+  if(e.isTrusted&&!$("run").disabled)
+   void approveBatch().catch(()=>runNotice("Approval failed. Review the proposal again."));
  });
  function place(x,y) {
   const rect=host.getBoundingClientRect();

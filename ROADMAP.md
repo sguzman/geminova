@@ -1,3 +1,13 @@
+# Current work — 0.3.2
+
+- [x] Address reported approval clicks with window capture and immediate inline feedback.
+- [x] Show the failing phase and error category on interrupted batches.
+- [x] Bound proposal and native call waits; retain uncertain reservations.
+- [x] Exercise two approved calls through the actual native host with duplicate prevention.
+- [ ] Confirm approval and attachment delivery in live Firefox/Gemini.
+
+The precise cause of the user's live failure is unconfirmed. Version 0.3.2 isolates the approval control from page click handlers and exposes the next failing phase if delivery is held.
+
 # Current work — 0.3.1
 
 - [x] Detect a bounded batch of up to eight distinct MCP calls.
