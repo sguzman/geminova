@@ -242,6 +242,6 @@ The user confirmed automatic payload submission with 0.3.10. The intermittent ho
 - [x] Ignore responses already generating when Arm is selected.
 - [x] Clear stale HUD review and status on arming and disarming.
 - [x] Test rearming, old drafts, new chats and subsequent tool turns offline.
-- [ ] Verify arming in live Firefox/Gemini.
+- [x] Verify arming in live Firefox/Gemini.
 
-The user observed an old result being staged on arming. Existing drafts are left untouched.
+The user confirmed 0.3.12 arms without staging an old result. The supplied screenshots also show a new hello/local_time batch submitted automatically and Gemini reporting both calls succeeded. Existing drafts are left untouched.
