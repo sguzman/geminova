@@ -212,3 +212,15 @@ Auto-approval covers configured allowlists, including any side-effecting tools t
 - [ ] Verify two consecutive MCP batches in Firefox/Gemini.
 
 The 0.3.8 live test confirmed one successful tool batch and reported a stalled repeat. The precise Gemini DOM remains unverified.
+
+### Version 0.3.10 — Stable MCP reservations
+
+- [x] Keep a response token stable across JSON viewer and turn-count changes.
+- [x] Check reservations from older releases before executing an existing proposal.
+- [x] Distinguish a rejected preflight from an uncertain native outcome.
+- [x] Resume only unstarted calls after a rejected preflight, retaining earlier results.
+- [x] Display the actual failure reason in the HUD.
+- [x] Test reservation rejection, legacy protection and partial-batch resumption offline.
+- [ ] Verify consecutive live batches in Firefox/Gemini.
+
+The 0.3.9 report showed a local tool outcome warning. The exact native error was not visible in the screenshot. Unknown native outcomes remain blocked from automatic retry.

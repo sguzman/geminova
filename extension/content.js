@@ -45,7 +45,7 @@ function rawObservation(){
  const ready=e.composer===true&&e.draft===false&&!attachments&&!unsafeEditor;
  const raw={conversation,document:documentId,count:fallback?.count||turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:fallback?(lastSentText||"observed-user-turn"):userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
  raw.mcpTurn=mcpTurns.observe(raw,last,mcpTurns.waiting()?latestResponseRating(document):null);
- raw.mcpPending=mcpTurns.waiting();
+ raw.mcpPending=mcpTurns.waiting();raw.mcpFreshTurn=mcpTurns.isFresh();
  return raw;
 }
 async function hash(text){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
@@ -118,7 +118,7 @@ async function submit(grant,before){
  return true;
 }
 let autoChecked="",autoFound="",autoAt=0,autoProposal=null;
-const autoAttempted=new Set();
+const autoAttempted=new Set(),autoRetries=new Map();
 async function discoverMcp(raw){
  if(batchBusy||raw.mcpPending||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
  const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId,raw.mcpTurn]);
@@ -135,15 +135,21 @@ async function discoverMcp(raw){
  if(!found||!lastView?.armed||!lastView.autoApproveMcp||autoAttempted.has(found.identity))return;
  const cache=await batchCache(found.identity),editor=resolveComposer(document),current=rawObservation();
  if(!editor||current.attachment||current.draft!==false&&!batchDraftMatches(editor,cache))return;
- if(cache&&(!cache.complete||cache.status==="send-attempted"))return;
+ if(cache&&(!cache.complete&&cache.status!=="retryable"||cache.status==="send-attempted"))return;
  if(cache?.status==="staged"&&lastView.dryRun)return;
  if(!cache){
   const journal=await browser.runtime.sendMessage({type:"geminova:mcp-seen",identity:found.identity});
   if(journal?.seen!==false){autoAttempted.add(found.identity);return;}
  }
  autoAttempted.add(found.identity);
- void runMcpBatch(found,{automatic:true}).then(result=>{
-  if(!result.ok)hud?.notice(result.reason||"Automatic MCP batch held.");
+ void runMcpBatch(found,{automatic:true}).then(async result=>{
+  if(result.ok)return;
+  hud?.notice(result.reason||"Automatic MCP batch held.");
+  const saved=await batchCache(found.identity),retries=autoRetries.get(found.identity)||0;
+  if(saved?.status==="retryable"&&retries<2){
+   autoRetries.set(found.identity,retries+1);
+   setTimeout(()=>autoAttempted.delete(found.identity),1000*(retries+1));
+  }
  }).catch(()=>hud?.notice("Automatic MCP batch stopped. Check the cache."));
 }
 async function tick(command="tick"){

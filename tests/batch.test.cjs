@@ -113,3 +113,20 @@ test("a new stable rating acknowledges a plain response missing from the turn ad
  assert.equal((await f.ctx.run(f.selected)).acknowledged,true);
  assert.equal(await f.ctx.cache(f.id),null);
 });
+test("a rejected preflight resumes at the first unstarted call without repeating completed tools",async()=>{
+ const f=fixture(),send=f.ctx.browser.runtime.sendMessage;let blocked=true;
+ f.ctx.browser.runtime.sendMessage=async m=>{
+  if(m.index===1&&blocked)return {ok:false,notStarted:true,code:"proposal-changed",error:"Proposal changed"};
+  return send(m);
+ };
+ assert.equal((await f.ctx.run(f.selected)).ok,false);
+ let cache=await f.ctx.cache(f.id);assert.equal(cache.status,"retryable");assert.equal(cache.calls.length,1);
+ blocked=false;
+ assert.equal((await f.ctx.run(f.selected)).acknowledged,true);
+ assert.deepEqual(f.calls.map(x=>x.index),[0,1]);
+});
+test("an uncertain native outcome is never resumed",async()=>{
+ const f=fixture({failIndex:1});await f.ctx.run(f.selected);
+ assert.equal((await f.ctx.cache(f.id)).status,"interrupted");
+ assert.equal((await f.ctx.run(f.selected)).ok,false);assert.equal(f.calls.length,2);
+});

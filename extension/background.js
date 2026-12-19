@@ -60,18 +60,21 @@ browser.runtime.onMessage.addListener((m,sender)=>{
    if(typeof m.identity!=="string"||!/^[a-f0-9]{64}$/.test(m.identity)||!Number.isInteger(tabId))return Promise.resolve({ok:false,error:"Missing approval"});
    request.name=m.name;request.arguments=m.arguments;
    return (async()=>{
-    const reserved=await serial(async()=>{
-     const state=await readStore();if(!state.armed)return false;
+    const reservationResult=await serial(async()=>{
+     const state=await readStore();if(!state.armed)return "disarmed";
      const proposal=await browser.tabs.sendMessage(tabId,{type:"geminova:proposal"}).catch(()=>null);
      const index=m.index===undefined?0:m.index;
      if(!Number.isInteger(index)||index<0||index>=8||!proposal?.ok||proposal.identity!==m.identity||
-      JSON.stringify(proposal.requests?.[index])!==JSON.stringify({server:m.server,name:m.name,arguments:m.arguments}))return false;
+      JSON.stringify(proposal.requests?.[index])!==JSON.stringify({server:m.server,name:m.name,arguments:m.arguments}))return "proposal-changed";
      const key="geminovaMcpJournalV1", entries=(await browser.storage.local.get(key))[key]||[];
      const reservation=m.identity+":"+index;
-     if(entries.includes(reservation)||entries.includes(m.identity))return false;
-     entries.push(reservation);await browser.storage.local.set({[key]:entries.slice(-200)});return true;
+     const legacy=Array.isArray(proposal.legacyIdentities)?proposal.legacyIdentities.filter(x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)):[];
+     if(entries.includes(reservation)||entries.includes(m.identity)||legacy.some(id=>entries.includes(id)||entries.some(k=>k.startsWith(id+":"))))return "already-attempted";
+     entries.push(reservation);await browser.storage.local.set({[key]:entries.slice(-200)});return "reserved";
     });
-    if(!reserved)return {ok:false,error:"Proposal changed or already attempted"};
+    if(reservationResult!=="reserved")return {ok:false,notStarted:true,code:reservationResult,error:
+     reservationResult==="already-attempted"?"This call was already attempted. Check the previous result.":
+     reservationResult==="disarmed"?"Geminova is disarmed.":"The proposal changed before the tool ran."};
     // A failed transport may still have executed the tool. Keep the reservation.
     return await browser.runtime.sendNativeMessage("io.geminova.mcp",request).catch(()=>({ok:false,error:"Outcome uncertain; check the local tool"}));
    })().catch(()=>({ok:false,error:"Local bridge unavailable"}));

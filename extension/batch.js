@@ -70,20 +70,33 @@ async function runMcpBatch(selected,{automatic=false}={}){
   const controls=captureSendControls(editor);
   const initialRating=typeof latestResponseRating==="function"?latestResponseRating(document):null;
   if(record){
-   if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
+   if((!record.complete&&record.status!=="retryable")||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
    if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
   }else{
    phase="cache write";
    record={requests:fresh.requests,calls:[],complete:false,status:"running",created:Date.now()};
-   await saveBatch(selected.identity,record);
-   for(let index=0;index<fresh.requests.length;index++){
+  }
+  if(!record.complete){
+   record.status="running";delete record.lastError;await saveBatch(selected.identity,record);
+   for(let index=record.calls.length;index<fresh.requests.length;index++){
     if(batchCancelled||!(await settings())?.armed)break;
     const request=fresh.requests[index];
     record.inFlight=index;await saveBatch(selected.identity,record);
     hud?.notice("Running approved tool "+(index+1)+" of "+fresh.requests.length+"…");
     phase="local tool "+(index+1);
-    const reply=await batchTimeout(browser.runtime.sendMessage({type:"geminova:page-mcp",operation:"call",
-     ...request,index,identity:selected.identity}),45000).catch(()=>({ok:false,error:"Transport failed or timed out; outcome uncertain"}));
+    let reply;
+    for(let attempt=0;attempt<3;attempt++){
+     reply=await batchTimeout(browser.runtime.sendMessage({type:"geminova:page-mcp",operation:"call",
+      ...request,index,identity:selected.identity}),45000).catch(()=>({ok:false,error:"Transport failed or timed out; outcome uncertain"}));
+     if(!reply?.notStarted||reply.code!=="proposal-changed"||attempt===2)break;
+     await new Promise(r=>setTimeout(r,200));
+    }
+    if(reply?.notStarted){
+     delete record.inFlight;
+     record.status=reply.code==="already-attempted"?"interrupted":"retryable";
+     record.lastError=reply.error;await saveBatch(selected.identity,record);
+     return report(reply.error+" No new tool call was started.");
+    }
     record.calls.push({ ...request,...(reply?.ok?{result:reply.result}:{error:reply?.error||"Outcome uncertain"})});
     delete record.inFlight;
     if(new TextEncoder().encode(batchFileText(record)).length>8*1024*1024){
@@ -95,7 +108,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
     if(!reply?.ok){
      for(const rest of fresh.requests.slice(index+1))record.calls.push({...rest,error:"Not run after an uncertain outcome"});
      record.status="interrupted";await saveBatch(selected.identity,record);
-     return report("A tool outcome is uncertain. Check the local tool before requesting a new batch.");
+     return report((reply?.error||"Tool transport failed")+". Outcome uncertain. Check the local tool before requesting a new batch.");
     }
    }
    if(record.calls.length!==fresh.requests.length){

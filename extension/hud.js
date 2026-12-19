@@ -56,7 +56,7 @@ function mountHud(api) {
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
  const $=id=>root.getElementById(id);
  let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,runActive=false,position=null,listed=null,lastSuggested=null;
- const notice=s=>{$("notice").textContent=s;if(runActive)$("runStatus").textContent=s;};
+ const notice=s=>{$("notice").textContent=s;if(runActive||reviewed)$("runStatus").textContent=s;};
  const runNotice=s=>{$("runStatus").textContent=s;notice(s);};
  const trusted=(id,fn)=>$(id).addEventListener("click",e=>{
   if(!e.isTrusted)return;
@@ -90,9 +90,11 @@ function mountHud(api) {
   reviewed=r;preview(r.requests);$("run").disabled=false;
   const cache=await api.batchCache(r.identity);
   if(reviewed!==r)return;
-  $("run").textContent=cache?"Send cached results":"Approve batch and send results";
+  $("run").textContent=cache?.status==="retryable"?"Resume batch":cache?"Send cached results":"Approve batch and send results";
   $("downloadCache").hidden=!cache?.calls?.length;$("clearCache").hidden=!cache;
-  if(cache&&(!cache.complete||cache.status==="send-attempted"))$("run").disabled=true;
+  if(cache&&(!cache.complete&&cache.status!=="retryable"||cache.status==="send-attempted"))$("run").disabled=true;
+  const error=cache?.lastError||(!cache?.complete&&cache?.calls?.find(c=>c.error)?.error);
+  if(error)$("runStatus").textContent=error;
  }
  trusted("clearCache",async()=>{
   if(!reviewed)return;const cleared=await api.clearBatch(reviewed.identity);
@@ -192,7 +194,7 @@ function mountHud(api) {
   if(!r?.ok||toolBusy||lastSuggested===r.identity)return;
   lastSuggested=r.identity;void showReview(r).catch(()=>notice("Unable to read batch cache."));
   $("mcpDetails").open=true;
-  notice(view?.armed&&view.autoApproveMcp?"MCP proposal detected. Running configured tools automatically.":"MCP proposal detected. Review all calls before approving.");
+  notice(view?.armed&&view.autoApproveMcp?"MCP proposal detected. Auto-approval is enabled.":"MCP proposal detected. Review all calls before approving.");
  }
  return {host,update,notice,suggest};
 }
