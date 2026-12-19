@@ -34,7 +34,7 @@ $("listTools").onclick=async()=>{
 $("reviewTool").onclick=async()=>{
  if(toolBusy)return;clearReview();toolBusy=true;
  try{
-  const id=await active(),r=await browser.tabs.sendMessage(id,{type:"geminova:proposal"});
+  const id=await active(),r=await browser.tabs.sendMessage(id,{type:"geminova:proposal",prepare:true});
   if(!r?.ok){toolNotice(r?.reason||"No proposal.");return;}
   toolPreview(r.request);reviewed={id,...r};$("runTool").disabled=false;toolNotice("Review the server, tool and arguments before approving.");
  }catch{toolNotice("Open or refresh Gemini first.");}finally{toolBusy=false;}

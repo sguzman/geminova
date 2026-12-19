@@ -7,21 +7,56 @@ function toolRequest(value) {
   return { server:r.server, name:r.name, arguments:r.arguments };
 }
 function requestsIn(last) {
-  if(!last)return [];
-  const blocks=allVisible(last,"pre code").filter(n=>n.innerText.length<=16384);
-  const requests=[];
-  for(const b of blocks){try{const r=toolRequest(JSON.parse(b.innerText));if(r)requests.push(r);}catch{}}
-  return requests;
+ if(!last)return [];
+ // Gemini can render JSON in a code editor instead of a pre/code pair.
+ const nodes=allVisible(last,"pre code, pre, code, .cm-content, .monaco-editor .view-lines");
+ const parsed=[];
+ for(const n of nodes){
+  const candidates=[n.innerText,n.textContent].filter(t=>typeof t==="string"&&t.length<=16384);
+  for(const text of candidates){
+   try{const request=toolRequest(JSON.parse(text));if(request){parsed.push({node:n,request});break;}}catch{}
+  }
+ }
+ // A pre and its code child can contain the same JSON.
+ return parsed.filter(x=>!parsed.some(y=>x!==y&&x.node.contains?.(y.node))).map(x=>x.request);
 }
-async function proposal() {
-  const raw=rawObservation();
-  if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
-  // Use the same latest-response selection as the signal adapter, including
-  // Gemini layouts where the assistant turn is found through the fallback.
-  const {last}=conversationStructure(document);
-  const requests=requestsIn(last);
-  if(requests.length!==1)return {ok:false,reason:"Expected one tool request in the latest response"};
-  return {ok:true,request:requests[0],identity:await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))};
+function codeViewTab(last){
+ if(!last)return null;
+ const tabs=allVisible(last,'[role="tab"], button');
+ const label=n=>(n.getAttribute("aria-label")||n.innerText||"").trim().toLowerCase();
+ const candidates=tabs.filter(n=>{
+  if(label(n)!=="code"||n.getAttribute("aria-selected")==="true")return false;
+  let parent=n.parentElement;
+  for(let depth=0;parent&&parent!==last&&depth<5;depth++,parent=parent.parentElement){
+   if(allVisible(parent,'[role="tab"], button').some(t=>label(t)==="tree"))return true;
+  }
+  return false;
+ });
+ return candidates.length===1?candidates[0]:null;
+}
+async function proposal(options={}) {
+ let raw=rawObservation();
+ if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
+ let {last}=conversationStructure(document);
+ let requests=requestsIn(last);
+ if(!requests.length&&options.prepare===true){
+  // Only an explicit Review click may switch the JSON viewer.
+  const tab=codeViewTab(last);
+  if(tab){
+   const conversation=raw.conversation,count=raw.count;
+   tab.click();
+   for(let i=0;i<20;i++){
+    await new Promise(r=>setTimeout(r,100));
+    raw=rawObservation();
+    if(raw.conversation!==conversation||raw.count!==count||raw.latest!=="assistant"||raw.state!=="completed")
+     return {ok:false,reason:"Response changed. Review again."};
+    last=conversationStructure(document).last;requests=requestsIn(last);
+    if(requests.length)break;
+   }
+  }
+ }
+ if(requests.length!==1)return {ok:false,reason:requests.length?"Multiple tool requests found":"No tool request found. Select Code in Gemini's JSON viewer, then review again."};
+ return {ok:true,request:requests[0],identity:await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))};
 }
 async function stageResult(m) {
   if(typeof m.text!=="string"||m.text.length>32768||typeof m.identity!=="string")return {ok:false};

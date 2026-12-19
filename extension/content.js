@@ -140,7 +140,7 @@ async function tick(command="tick"){
 }
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id||sender.tab)return undefined;
- if(m?.type==="geminova:proposal")return proposal();
+ if(m?.type==="geminova:proposal")return proposal({prepare:m.prepare===true});
  if(m?.type==="geminova:stage")return stageResult(m);
  if(m?.type==="geminova:snapshot")return Promise.resolve({ ...snapshot(document,location),view:lastView,attachment:lastAttachment,attaching});
  if(m?.type==="geminova:force-attach")return forceAttach();

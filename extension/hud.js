@@ -99,7 +99,8 @@ function mountHud(api) {
  });
  trusted("review",async()=>{
   if(toolBusy)return;clearReview();
-  const r=await api.proposal();if(!r.ok){notice(r.reason);return;}
+  notice("Reviewing the latest response…");
+  const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
   preview(r.request);reviewed=r;$("run").disabled=false;notice("Review the tool and arguments before approving.");
  });
  trusted("run",async()=>{

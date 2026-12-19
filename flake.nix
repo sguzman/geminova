@@ -8,7 +8,7 @@
       forSystems = f: nixpkgs.lib.genAttrs systems (system: f (import nixpkgs { inherit system; }));
       package = pkgs: pkgs.stdenvNoCC.mkDerivation {
         pname = "geminova";
-        version = "0.2.1";
+        version = "0.2.2";
         src = self;
         dontConfigure = true;
         dontBuild = true;

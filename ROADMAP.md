@@ -1,3 +1,13 @@
+# Current work — 0.2.2
+
+- [x] User confirmed Nix build, native registration and discovery of hello and local_time in Firefox.
+- [x] Address reported stalled proposal review with Gemini's JSON Tree view.
+- [x] Review can switch the scoped JSON viewer to Code and read code editor text.
+- [x] Offline tests cover view switching and nested code blocks.
+- [ ] Confirm live proposal review and one approved tool call.
+
+The screenshot shows the JSON Tree view. Its exact DOM is unverified. Review now attempts the Code tab when no request is found. If needed, select Code manually. Existing Nix registration can remain in place for this extension-only change.
+
 # Current work — Nix MCP bridge
 
 - [x] Add Nix package and default `nix run` registration with persistent GC roots.

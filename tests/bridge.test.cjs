@@ -18,3 +18,27 @@ test("proposal rejects multiple calls",async()=>{
  vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
  assert.equal((await ctx.propose()).ok,false);
 });
+test("code editor content and nested pre/code are recognized once",()=>{
+ const code={innerText:'{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}'};
+ const pre={innerText:code.innerText,contains:n=>n===code};
+ const editor={textContent:'{"geminova_tool":{"server":"local","name":"local_time","arguments":{}}}'};
+ const ctx=vm.createContext({allVisible:()=>[pre,code,editor]});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.read=requestsIn;",ctx);
+ assert.deepEqual(Array.from(ctx.read({}),r=>r.name),["hello","local_time"]);
+});
+test("explicit review can open the JSON Code tab",async()=>{
+ const parent={},last={},tab=(label)=>({innerText:label,parentElement:parent,getAttribute:()=>null});
+ const code=tab("Code"),tree=tab("Tree");let opened=false;code.click=()=>{opened=true;};
+ const ctx=vm.createContext({document:{},setTimeout:f=>f(),
+  rawObservation:()=>({conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"reply"}),
+  conversationStructure:()=>({last}),hash:async()=>"digest",
+  allVisible:(root,selector)=>{
+   if(root===last&&selector.includes("role="))return [code,tree];
+   if(root===parent)return [code,tree];
+   if(root===last&&opened)return [{innerText:'{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}'}];
+   return [];
+  }});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
+ assert.equal((await ctx.propose()).ok,false);assert.equal(opened,false);
+ assert.equal((await ctx.propose({prepare:true})).request.name,"hello");assert.equal(opened,true);
+});
