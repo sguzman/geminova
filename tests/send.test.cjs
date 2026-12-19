@@ -35,3 +35,12 @@ test("dispatch checks response and draft rather than editor node identity",()=>{
  assert.equal(dispatchGuard({...current,conversation:"/app/b"},expected,2,2,"Continue"),"conversation-changed");
  assert.equal(dispatchGuard({...current,text:"new"},expected,2,2,"Continue"),"response-changed");
 });
+test("explicit send control is found even outside the editor rectangle",()=>{
+ const vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+ const main={matches:()=>false,parentElement:null},editor={matches:()=>false,parentElement:main};
+ const send={...button("Send message"),matches:()=>false,parentElement:main,closest:()=>null};
+ const ctx=vm.createContext({document:{},selectors:{send:"send",assistant:"assistant",user:"user"},
+  allVisible:(_,selector)=>selector==="send"?[send]:[]});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/send.js"),"utf8")+"\nglobalThis.resolve=resolveSendControl;",ctx);
+ assert.equal(ctx.resolve(editor,new Map()),send);
+});

@@ -1,3 +1,13 @@
+# Current work — 0.3.6
+
+- [x] Correct send-control detection for expanded composer drafts.
+- [x] Retry control discovery briefly and attempt focused Enter once when no button is identifiable.
+- [x] Report staged text and file delivery accurately.
+- [x] Add regression tests for scoped send detection and Enter fallback.
+- [ ] Verify live Firefox/Gemini submission and automatic file attachment.
+
+The user saw text staged in the composer with send control unconfirmed. Automatic file attachment remains unverified.
+
 # Current work — 0.3.5
 
 - [x] Try Gemini's upload menu when no file input can be selected.

@@ -75,3 +75,14 @@ test("text fallback respects dry run and requires a cache",async()=>{
  assert.equal((await f.ctx.run(f.selected,{useText:true})).staged,true);
  assert.deepEqual(f.events,["stage-text"]);
 });
+test("focused Enter fallback submits staged text once when no button is found",async()=>{
+ const f=fixture({dryRun:true});
+ await f.ctx.run(f.selected);f.data.geminovaContinuationV1.dryRun=false;f.raw.attachment=false;f.events.length=0;
+ f.ctx.resolveSendControl=()=>null;
+ f.ctx.KeyboardEvent=class{constructor(type,opts){this.type=type;this.key=opts.key;}};
+ f.ctx.resolveComposer=()=>({focus(){},dispatchEvent(e){assert.equal(e.key,"Enter");f.events.push("enter");f.raw.count++;f.raw.latest="user";}});
+ // Keep editor identity stable across preflight rechecks.
+ const editor=f.ctx.resolveComposer();f.ctx.resolveComposer=()=>editor;
+ const r=await f.ctx.run(f.selected,{useText:true});
+ assert.equal(r.acknowledged,true);assert.deepEqual(f.events,["stage-text","enter"]);
+});

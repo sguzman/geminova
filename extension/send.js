@@ -11,7 +11,7 @@ function sendMeaning(label) {
 function excludedButton(label) {
  return /(?:microphone|voice|mic\b|upload|attach|add files|menu|model|settings|stop|cancel|regenerate|copy|feedback|clear|remove|dismiss|expand|share)/.test(label);
 }
-function buttonEnabled(b){return !b.disabled&&b.getAttribute("aria-disabled")!=="true";}
+function buttonEnabled(b){return !!b&&!b.disabled&&b.getAttribute("aria-disabled")!=="true";}
 function nearbyButtons(editor) {
  const er=editor.getBoundingClientRect(),found=new Set();let scope=editor.parentElement;
  for(let depth=0;scope&&depth<16&&!scope.matches("body,html");depth++,scope=scope.parentElement){
@@ -40,7 +40,28 @@ function chooseSendControl(candidates,before,nearRight=new Set(candidates)) {
  });
  return changed.length===1?changed[0]:null;
 }
+// Gemini can place the send button outside the editor's rectangle after a
+// long draft expands. Match explicit send controls within the composer area.
+function sharesComposerArea(editor,button){
+ const ancestors=new Set();let n=editor;
+ for(let i=0;n&&i<48&&!n.matches?.("body,html");i++,n=n.parentElement||n.getRootNode?.().host)ancestors.add(n);
+ n=button;
+ for(let i=0;n&&i<48&&!n.matches?.("body,html");i++,n=n.parentElement||n.getRootNode?.().host){
+  if(ancestors.has(n))return true;
+ }
+ return false;
+}
 function resolveSendControl(editor,before){
+ if(!editor)return null;
+ const explicit=allVisible(document,selectors.send).filter(b=>buttonEnabled(b)&&
+  !b.closest(selectors.assistant+","+selectors.user)&&sharesComposerArea(editor,b));
+ if(explicit.length===1)return explicit[0];
+ if(explicit.length>1)return null;
+ const named=allVisible(document,"button").filter(b=>buttonEnabled(b)&&
+  !b.closest(selectors.assistant+","+selectors.user)&&!excludedButton(buttonMeaning(b))&&
+  sendMeaning(buttonMeaning(b))&&sharesComposerArea(editor,b));
+ if(named.length===1)return named[0];
+ if(named.length>1)return null;
  const buttons=nearbyButtons(editor),r=editor.getBoundingClientRect();
  const nearRight=new Set(buttons.filter(b=>{const q=b.getBoundingClientRect();return (q.left+q.right)/2>=r.right-80;}));
  return chooseSendControl(buttons,before,nearRight);
@@ -52,4 +73,4 @@ function dispatchGuard(current,expected,manual,initialManual,draft){
  if(draft!==expected.textToSend)return "draft-changed";
  return null;
 }
-if(typeof module!=="undefined")module.exports={sendMeaning,excludedButton,chooseSendControl,dispatchGuard};
+if(typeof module!=="undefined")module.exports={sendMeaning,excludedButton,chooseSendControl,sharesComposerArea,dispatchGuard};

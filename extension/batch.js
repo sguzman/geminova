@@ -132,7 +132,7 @@ async function runMcpBatch(selected,options={}){
    hud?.notice("Results staged. Sending in "+Math.max(0,record.due-Date.now())+"ms.");
    await new Promise(r=>setTimeout(r,Math.min(500,Math.max(1,record.due-Date.now()))));
    reason=await guard(true);if(reason)break;
-   const live=await settings();if(live?.dryRun){record.status="staged";await saveBatch(selected.identity,record);return report("Dry run enabled. Attachment held.");}
+   const live=await settings();if(live?.dryRun){record.status="staged";await saveBatch(selected.identity,record);return report("Dry run enabled. Results held.");}
   }
   reason=reason||await guard(true);
   const finalSettings=await settings();
@@ -148,21 +148,40 @@ async function runMcpBatch(selected,options={}){
    const evidence=attachmentEvidence(name,ed,location.pathname,composerText(ed),Date.now()+1);
    return evidence.filenameVisible&&!evidence.busy&&!evidence.blocked;
   };
-  const button=liveEditor&&resolveSendControl(liveEditor,controls);
-  if(!deliveryReady(liveEditor)||!button||!buttonEnabled(button)){
+  if(!deliveryReady(liveEditor)){
    record.status="staged";await saveBatch(selected.identity,record);
-   return report("Attachment staged. Send control unconfirmed; inspect the composer.");
+   return report("Results staged. Delivery unconfirmed; inspect the composer.");
   }
-  // Persist the attempt first. Never automatically retry an uncertain submission.
+  // The send button may be replaced after the editor renders a long draft.
+  let button=null;
+  for(let i=0;i<20;i++){
+   const ed=resolveComposer(document);
+   if(!deliveryReady(ed))break;
+   button=resolveSendControl(ed,controls);
+   if(button&&buttonEnabled(button))break;
+   button=null;
+   await new Promise(r=>setTimeout(r,100));
+  }
+  const enterFallback=!button;
+  // Reserve before dispatch. An uncertain submission is never retried.
   record.status="send-attempted";await saveBatch(selected.identity,record);
   reason=await guard(true);
   const latestEditor=resolveComposer(document),latestSettings=await settings();
-  if(reason||!latestSettings?.armed||latestSettings.dryRun||latestEditor!==liveEditor||
-   resolveSendControl(latestEditor,controls)!==button||!buttonEnabled(button)||
-   !deliveryReady(latestEditor)){
-   record.status="staged";await saveBatch(selected.identity,record);return report(reason||"Send held. Inspect the attachment.");
+  const validControl=enterFallback||resolveSendControl(latestEditor,controls)===button&&buttonEnabled(button);
+  if(reason||!latestSettings?.armed||latestSettings.dryRun||!latestEditor||
+   !deliveryReady(latestEditor)||!validControl){
+   record.status="staged";await saveBatch(selected.identity,record);return report(reason||"Send held. Inspect the composer.");
   }
-  button.click();hud?.notice("Results submitted. Waiting for acknowledgment…");
+  if(enterFallback){
+   latestEditor.focus();
+   const finalReason=await guard(true);
+   if(finalReason||resolveComposer(document)!==latestEditor||!deliveryReady(latestEditor)){
+    record.status="staged";await saveBatch(selected.identity,record);return report(finalReason||"Text send held.");
+   }
+   // Try the focused composer once if Gemini exposes no send button.
+   latestEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
+  }else button.click();
+  hud?.notice("Results submitted. Waiting for acknowledgment…");
   for(let i=0;i<60;i++){
    await new Promise(r=>setTimeout(r,500));
    const now=rawObservation();
