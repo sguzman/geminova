@@ -44,19 +44,15 @@ function mountHud(api) {
  <label><input id="dryRun" type="checkbox" style="width:auto"> Dry run (stage only, never send)</label>
  <label>Continuation text<input id="text" maxlength="200"></label>
  <div class="row"><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></div></details>
- <details><summary>Local MCP</summary>
+ <details id="mcpDetails"><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
  <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
- <details><summary>Paste a proposal manually</summary>
- <label>JSON from the latest Gemini response<textarea id="pasted" placeholder="Paste the copied JSON here" rows="4"></textarea></label>
- <button id="reviewPasted">Review pasted JSON</button>
- </details>
  <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
  const $=id=>root.getElementById(id);
- let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null,listed=null;
+ let view=null,initialized=false,collapsed=false,reviewed=null,toolBusy=false,position=null,listed=null,lastSuggested=null;
  const notice=s=>{$("notice").textContent=s;};
  const trusted=(id,fn)=>$(id).addEventListener("click",e=>{if(e.isTrusted)void fn(e).catch(()=>notice("Action failed. Check the current state."));});
  function update(v,state) {
@@ -107,13 +103,6 @@ function mountHud(api) {
   const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
   preview(r.request);reviewed=r;$("run").disabled=false;notice("Review the tool and arguments before approving.");
  });
- trusted("reviewPasted",async()=>{
-  if(toolBusy)return;clearReview();
-  const r=await api.proposal({pastedText:$("pasted").value});
-  if(!r.ok){notice(r.reason);return;}
-  preview(r.request);reviewed=r;$("run").disabled=false;
-  notice("Check that this matches Gemini's latest response before approving.");
- });
  trusted("run",async()=>{
   if(toolBusy||!reviewed)return;
   const selected=reviewed;clearReview();toolBusy=true;$("result").hidden=true;
@@ -156,6 +145,12 @@ function mountHud(api) {
   const p=s.geminovaHudPosition;
   if(!position&&Number.isFinite(p?.x)&&Number.isFinite(p?.y))place(p.x,p.y);
  }).catch(()=>{});
- return {host,update,notice};
+ function suggest(r){
+  if(!r?.ok||toolBusy||lastSuggested===r.identity)return;
+  lastSuggested=r.identity;reviewed=r;preview(r.request);$("run").disabled=false;
+  $("mcpDetails").open=true;
+  notice("MCP proposal detected. Review the arguments and select Approve and run.");
+ }
+ return {host,update,notice,suggest};
 }
 if(typeof module!=="undefined")module.exports={mountHud};

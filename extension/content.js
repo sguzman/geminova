@@ -31,6 +31,9 @@ function rawObservation(){
  const {text,standalone}=fallback?{text:fallback.text,standalone:true}:assistant?renderedResponse(last):{text:"",standalone:false};
  const marker=standalone?parseMarker(text,defaultSeconds):{kind:"hold",reason:"no-standalone-rendered-marker"};
  if(assistant&&requestsIn(last).length){marker.kind="hold";marker.reason="tool-request-awaiting-review";}
+ else if(assistant&&typeof geminovaJsonViewer!=="undefined"&&geminovaJsonViewer.frames(last).length){
+  marker.kind="hold";marker.reason="embedded-response-awaiting-review";
+ }
  if(standalone&&text.trimEnd().endsWith("[[WAITING]]"))marker.defaultWait=true;
  const userText=n=>{if(!n?.matches(selectors.user))return "";const nodes=topLevel(allVisible(n,"user-query-content, .query-text"),"user-query-content, .query-text");return nodes.length===1?nodes[0].innerText.trim():(n.innerText||"").trim();};
  const editor=resolveComposer(document);
@@ -108,6 +111,19 @@ async function submit(grant,before){
  recheck.editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
  return true;
 }
+let autoChecked="",autoFound="",autoAt=0;
+async function discoverMcp(raw){
+ if(raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
+ const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId]);
+ if(key===autoFound||key===autoChecked&&Date.now()-autoAt<10000)return;
+ autoChecked=key;autoAt=Date.now();
+ const found=await proposal({prepare:true});
+ if(found.ok){
+  const current=rawObservation();
+  autoFound=JSON.stringify([current.conversation,current.count,current.text,current.responseId]);
+  hud?.suggest(found);
+ }
+}
 async function tick(command="tick"){
  if(working||attaching)return {busy:true};working=true;
  try{
@@ -134,6 +150,7 @@ async function tick(command="tick"){
     }else hud?.notice("Submission attempted. Waiting for Gemini.");
    }
   }
+  if(!answer?.send&&command==="tick")await discoverMcp(raw);
   return {state:raw.state,reason:raw.stateReason,view:lastView};
  }catch{return {state:"unknown",reason:"continuation-adapter-error",view:lastView};}
  finally{working=false;hud?.update(lastView,hudState);}

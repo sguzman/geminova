@@ -26,31 +26,13 @@ test("code editor content and nested pre/code are recognized once",()=>{
  vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.read=requestsIn;",ctx);
  assert.deepEqual(Array.from(ctx.read({}),r=>r.name),["hello","local_time"]);
 });
-test("explicit review can open the JSON Code tab",async()=>{
- const parent={},last={},tab=(label)=>({innerText:label,parentElement:parent,getAttribute:()=>null});
- const code=tab("Code"),tree=tab("Tree");let opened=false;code.click=()=>{opened=true;};
- const ctx=vm.createContext({document:{},setTimeout:f=>f(),
-  rawObservation:()=>({conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"reply"}),
-  conversationStructure:()=>({last}),hash:async()=>"digest",
-  allVisible:(root,selector)=>{
-   if(root===last&&selector.includes("role="))return [code,tree];
-   if(root===parent)return [code,tree];
-   if(root===last&&opened)return [{innerText:'{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}'}];
-   return [];
-  }});
+test("proposal uses the viewer adapter to prepare a code view",async()=>{
+ const last={},request={server:"local",name:"hello",arguments:{}};
+ let prepared=false;
+ const ctx=vm.createContext({document:{},rawObservation:()=>({conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"reply"}),
+  conversationStructure:()=>({last}),hash:async()=>"digest",allVisible:()=>[],
+  geminovaJsonViewer:{unique:x=>x,scan:()=>[],frames:()=>[],prepare:async()=>{prepared=true;return [request];}}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
- assert.equal((await ctx.propose()).ok,false);assert.equal(opened,false);
- assert.equal((await ctx.propose({prepare:true})).request.name,"hello");assert.equal(opened,true);
-});
-test("pasted proposals are bound to the response and share its identity",async()=>{
- let raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"response",responseId:"r1"};
- const ctx=vm.createContext({document:{},rawObservation:()=>raw,hash:async s=>s,
-  conversationStructure:()=>({last:{}}),allVisible:()=>[]});
- vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
- const json='{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}';
- assert.equal((await ctx.propose({pastedText:"invalid"})).ok,false);
- const p=await ctx.propose({pastedText:json});
- assert.equal(p.request.name,"hello");assert.equal((await ctx.propose()).identity,p.identity);
- raw={...raw,text:"another response",responseId:"r2"};
- assert.equal((await ctx.propose()).ok,false);
+ assert.equal((await ctx.propose()).ok,false);assert.equal(prepared,false);
+ assert.equal((await ctx.propose({prepare:true})).request.name,"hello");assert.equal(prepared,true);
 });

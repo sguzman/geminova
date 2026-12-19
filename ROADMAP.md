@@ -1,11 +1,21 @@
+# Current work — 0.3.0
+
+- [x] Implement automatic MCP proposal discovery for JSON code and tree views.
+- [x] Traverse Firefox shadow roots and support matching embedded viewer frames.
+- [x] Open the HUD preview automatically while retaining explicit tool approval.
+- [x] Add offline tests for tree rows, collapsed empty arguments, code and closed shadow roots.
+- [ ] Confirm automatic detection in the user's live Gemini view.
+
+The user reported that automatic review still failed and copying Gemini's JSON crashed Firefox. The manual fallback has been removed. The new implementation does not use the clipboard for tool proposals. Existing Nix registration remains valid. Browser DOM compatibility is unverified until tested on the actual Gemini page.
+
 # Current work — 0.2.3
 
 - [x] Add manual JSON proposal review when Gemini's viewer cannot be read.
 - [x] Bind pasted proposals to the current response and retain explicit approval and duplicate prevention.
 - [x] Test pasted proposal validation and response changes offline.
-- [x] User confirmed an approved hello call returned hello in Firefox and staged the result.
+- [ ] Confirm one approved call in the user's Firefox session.
 
-Live success: the user copied the JSON from Gemini, reviewed it in the HUD, approved hello, and saw the result in the composer. Automatic extraction from Gemini's JSON viewer remains unresolved. The manual fallback works. The Nix bridge is unchanged.
+User reports the 0.2.2 JSON viewer path still fails. Copy the JSON from Gemini's card, open Local MCP → Paste a proposal manually, paste, select Review pasted JSON, then Approve and run. The Nix bridge is unchanged.
 
 # Current work — 0.2.2
 
@@ -24,8 +34,8 @@ The screenshot shows the JSON Tree view. Its exact DOM is unverified. Review now
 - [x] Support configured stdio and loopback Streamable HTTP MCP servers.
 - [x] Add declarative server configuration helper and document registration and removal.
 - [x] Test registration in an isolated home, MCP discovery, HTTP protocol and allowlists with Node fixtures.
-- [x] User confirmed the local Nix build and native registration.
-- [x] User confirmed Firefox tool discovery and an approved hello call using manual JSON review.
+- [ ] Verify the actual Nix build and registration on a Nix system.
+- [ ] Confirm Firefox List tools and approved calls in the user's Gemini session.
 
 The development environment has no Nix executable. The registration test uses a simulated nix-store, and HTTP tests use a mock transport. The user reported List tools failed with the previous manually installed host. Run `nix run github:sguzman/geminova` for the new registration, then refresh Gemini and list tools. See docs/local-mcp.md.
 

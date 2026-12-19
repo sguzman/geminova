@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Geminova",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Gemini automation and lightweight conversation signals.",
   "browser_specific_settings": {
     "gecko": {
@@ -24,6 +24,7 @@
         "https://gemini.google.com/*"
       ],
       "js": [
+        "json-viewer.js",
         "signals.js",
         "send.js",
         "fallback.js",
@@ -33,6 +34,18 @@
         "hud.js",
         "content.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "json-viewer.js",
+        "frame-reader.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
       "run_at": "document_idle"
     }
   ],

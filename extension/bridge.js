@@ -6,15 +6,6 @@ function toolRequest(value) {
   if (typeof r.server !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.server) || typeof r.name !== "string" || !r.name || r.name.length > 128 || !r.arguments || typeof r.arguments !== "object" || Array.isArray(r.arguments)) return null;
   return { server:r.server, name:r.name, arguments:r.arguments };
 }
-// Manual proposals are kept only in the content script for this response.
-let pastedProposal=null;
-function parsePastedProposal(text){
- if(typeof text!=="string"||text.length>16384)return null;
- let value=text.trim();
- const fence=value.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
- if(fence)value=fence[1];
- try{return toolRequest(JSON.parse(value));}catch{return null;}
-}
 function responseFingerprint(raw){
  return hash(JSON.stringify([raw.conversation,raw.count,raw.text]));
 }
@@ -30,58 +21,49 @@ function requestsIn(last) {
   }
  }
  // A pre and its code child can contain the same JSON.
- return parsed.filter(x=>!parsed.some(y=>x!==y&&x.node.contains?.(y.node))).map(x=>x.request);
+ const local=parsed.filter(x=>!parsed.some(y=>x!==y&&x.node.contains?.(y.node))).map(x=>x.request);
+ if(typeof geminovaJsonViewer==="undefined")return local;
+ return geminovaJsonViewer.unique([...local,...geminovaJsonViewer.scan(last,toolRequest)]);
 }
-function codeViewTab(last){
- if(!last)return null;
- const tabs=allVisible(last,'[role="tab"], button');
- const label=n=>(n.getAttribute("aria-label")||n.innerText||"").trim().toLowerCase();
- const candidates=tabs.filter(n=>{
-  if(label(n)!=="code"||n.getAttribute("aria-selected")==="true")return false;
-  let parent=n.parentElement;
-  for(let depth=0;parent&&parent!==last&&depth<5;depth++,parent=parent.parentElement){
-   if(allVisible(parent,'[role="tab"], button').some(t=>label(t)==="tree"))return true;
-  }
-  return false;
- });
- return candidates.length===1?candidates[0]:null;
+// The frame is selected from the latest assistant turn. Replies are untrusted
+// and must still pass the tool envelope, allowlist, and approval checks.
+async function readToolRequests(last,prepare=false){
+ if(!last)return [];
+ let local=requestsIn(last);
+ if(typeof geminovaJsonViewer==="undefined")return local;
+ if(!local.length&&prepare)local=await geminovaJsonViewer.prepare(last,toolRequest,true);
+ const frames=geminovaJsonViewer.frames(last);
+ if(!frames.length)return local;
+ const remote=await Promise.all(frames.map(frame=>new Promise(resolve=>{
+  const target=frame.contentWindow;if(!target){resolve([]);return;}
+  const nonce=crypto.randomUUID();
+  const finish=items=>{clearTimeout(timer);window.removeEventListener("message",receive);resolve(items);};
+  const receive=e=>{
+   if(e.source!==target||e.data?.type!=="geminova:viewer-result"||e.data.nonce!==nonce)return;
+   const items=Array.isArray(e.data.requests)?e.data.requests.slice(0,16):[];
+   finish(items.map(r=>toolRequest({geminova_tool:r})).filter(Boolean));
+  };
+  const timer=setTimeout(()=>finish([]),1200);
+  window.addEventListener("message",receive);
+  try{target.postMessage({type:"geminova:viewer-read",nonce,prepare},"*");}catch{finish([]);}
+ })));
+ return geminovaJsonViewer.unique([...local,...remote.flat()]);
 }
 async function proposal(options={}) {
  let raw=rawObservation();
  if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
- if(typeof options.pastedText==="string"){
-  const request=parsePastedProposal(options.pastedText);
-  if(!request)return {ok:false,reason:"Paste one complete geminova_tool JSON object."};
-  if(!raw.text&&!raw.responseId)return {ok:false,reason:"Cannot identify the current response."};
-  const source=await responseFingerprint(raw);
-  const identity=source;
-  pastedProposal={source,request,identity,responseId:raw.responseId||""};
-  return {ok:true,request,identity};
+ const {last}=conversationStructure(document);
+ let requests=await readToolRequests(last,options.prepare===true);
+ if(!requests.length&&last?.isConnected===false){
+  const current=conversationStructure(document).last;
+  if(current&&current!==last)requests=await readToolRequests(current,false);
  }
- if(pastedProposal){
-  if(pastedProposal.responseId===(raw.responseId||"")&&pastedProposal.source===await responseFingerprint(raw))
-   return {ok:true,request:pastedProposal.request,identity:pastedProposal.identity};
-  pastedProposal=null;
- }
- let {last}=conversationStructure(document);
- let requests=requestsIn(last);
- if(!requests.length&&options.prepare===true){
-  // Only an explicit Review click may switch the JSON viewer.
-  const tab=codeViewTab(last);
-  if(tab){
-   const conversation=raw.conversation,count=raw.count;
-   tab.click();
-   for(let i=0;i<20;i++){
-    await new Promise(r=>setTimeout(r,100));
-    raw=rawObservation();
-    if(raw.conversation!==conversation||raw.count!==count||raw.latest!=="assistant"||raw.state!=="completed")
-     return {ok:false,reason:"Response changed. Review again."};
-    last=conversationStructure(document).last;requests=requestsIn(last);
-    if(requests.length)break;
-   }
-  }
- }
- if(requests.length!==1)return {ok:false,reason:requests.length?"Multiple tool requests found":"No tool request found. Select Code in Gemini's JSON viewer, then review again."};
+ // A viewer may have changed or the user may have navigated during a frame read.
+ const after=rawObservation();
+ if(after.conversation!==raw.conversation||after.count!==raw.count||after.latest!=="assistant"||after.state!=="completed")
+  return {ok:false,reason:"Response changed. Review again."};
+ raw=after;
+ if(requests.length!==1)return {ok:false,reason:requests.length?"Multiple tool requests found":"No tool request found. No structured tool request was detected."};
  return {ok:true,request:requests[0],identity:await responseFingerprint(raw)};
 }
 async function stageResult(m) {
