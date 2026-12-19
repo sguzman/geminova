@@ -45,8 +45,8 @@ $("runTool").onclick=async()=>{
  try{
   const id=await active(),fresh=await browser.tabs.sendMessage(id,{type:"geminova:proposal"});
   if(id!==selected.id||!fresh?.ok||fresh.identity!==selected.identity||JSON.stringify(fresh.requests)!==JSON.stringify(selected.requests)){toolNotice("Proposal changed. Review again.");return;}
-  toolNotice("Running approved batch and preparing the attachment…");
+  toolNotice("Running approved batch and preparing text results…");
   const r=await browser.tabs.sendMessage(id,{type:"geminova:run-batch",selected});
-  toolNotice(r.ok?(r.staged?"Dry run: attachment staged.":"Attachment submission acknowledged."):r.reason||"Batch held. Check the HUD.");
+  toolNotice(r.ok?(r.staged?"Dry run: results staged.":"Results submission acknowledged."):r.reason||"Batch held. Check the HUD.");
  }catch{toolNotice("Request outcome uncertain. Check the local tool before retrying.");}finally{toolBusy=false;}
 };

@@ -25,9 +25,15 @@ function batchTimeout(promise,ms){
  })]).finally(()=>clearTimeout(timer));
 }
 function batchFilename(id){return "geminova-mcp-"+id.slice(0,12)+".txt";}
-async function runMcpBatch(selected,options={}){
- const useAttached=options.useAttached===true,useText=options.useText===true;
- if(useAttached&&useText)return {ok:false,reason:"Choose one delivery method."};
+function batchAckEvidence(now,initial,expected){
+ const norm=t=>String(t||"").replace(/\r\n/g,"\n").trim();
+ if(now.conversation!==initial.conversation||now.draft!==false||now.attachment)return "none";
+ if(now.latest==="user"&&(now.count>initial.count||norm(now.user)===expected))return "direct";
+ if(now.state==="generating"&&now.count>initial.count)return "direct";
+ if(now.latest==="assistant"&&now.state==="completed"&&now.text&&now.text!==initial.text&&now.count>=initial.count)return "response";
+ return "none";
+}
+async function runMcpBatch(selected){
  if(batchBusy||attaching||!validBatchId(selected?.identity))return {ok:false,reason:"Batch unavailable."};
  batchBusy=true;batchCancelled=false;
  const report=reason=>{hud?.notice(reason);return {ok:false,reason};};
@@ -40,7 +46,7 @@ async function runMcpBatch(selected,options={}){
   phase="settings check";
   const config=await settings();
   if(!config?.armed)return report("Arm Geminova before approving a batch.");
-  if(!editor||initial.draft!==false||(!useAttached&&initial.attachment)||initial.state!=="completed")return report("Clear the composer and wait for the response to finish.");
+  if(!editor||initial.draft!==false||initial.attachment||initial.state!=="completed")return report("Clear the composer and wait for the response to finish.");
   const controls=captureSendControls(editor);
   phase="cache read";
   let record=await batchCache(selected.identity);
@@ -48,7 +54,6 @@ async function runMcpBatch(selected,options={}){
    if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
    if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
   }else{
-   if(useAttached||useText)return report("No complete cached results for this proposal.");
    phase="cache write";
    record={requests:fresh.requests,calls:[],complete:false,status:"running",created:Date.now()};
    await saveBatch(selected.identity,record);
@@ -82,46 +87,35 @@ async function runMcpBatch(selected,options={}){
   }
   let expectedDraft=null;
   const normalizeDraft=t=>String(t||"").replace(/\r\n/g,"\n").trim();
-  const guard=async(allowAttachment=false)=>{
+  const guard=async()=>{
    const current=rawObservation(),s=await settings();
    if(batchCancelled||!s?.armed)return "Batch stopped or disarmed.";
    if(current.conversation!==initial.conversation||current.count!==initial.count||current.text!==initial.text||
       current.latest!=="assistant"||current.state!=="completed"||current.manual!==initial.manual||
       (expectedDraft===null?current.draft!==false:normalizeDraft(composerText(resolveComposer(document)))!==expectedDraft)||
-      (!allowAttachment&&current.attachment))return "Conversation or composer changed.";
+      current.attachment)return "Conversation or composer changed.";
    if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return "Gemini is busy or blocked.";
    return null;
   };
-  let reason=await guard(useAttached);
+  let reason=await guard();
   if(reason)return report(reason+" Results remain cached.");
   phase="proposal recheck";
   const current=await batchTimeout(proposal(),10000);
   if(!current.ok||!sameBatch(current,fresh))return report("Proposal changed. Results remain cached.");
-  const text=batchFileText(record),name=batchFilename(selected.identity);
+  const text=batchFileText(record);
   const active=resolveComposer(document);if(!active)return report("Composer unavailable. Results remain cached.");
-  if(useText){
-   phase="text staging";
-   if(new TextEncoder().encode(text).length>32768)return report("Results exceed the 32 KiB text limit. Use a file.");
-   expectedDraft=normalizeDraft(text);
-   active.focus();internalEdit=true;
-   let inserted=false;
-   try{inserted=document.execCommand("insertText",false,text);}finally{internalEdit=false;}
-   if(!inserted||normalizeDraft(composerText(resolveComposer(document)))!==expectedDraft){
-    record.status="held";await saveBatch(selected.identity,record);
-    return report("Text staging unconfirmed. Inspect the draft before sending.");
-   }
-  }else if(useAttached){
-   const evidence=attachmentEvidence(name,active,location.pathname,composerText(active),Date.now()+1);
-   if(!evidence.sameComposer||!evidence.filenameVisible||evidence.busy||evidence.blocked||evidence.draftChanged)
-    return report("Attach the saved "+name+" file in Gemini first.");
-  }else{
-   phase="attachment upload";
-   record.status="uploading";await saveBatch(selected.identity,record);
-   attaching=true;
-   let upload;
-   try{upload=await uploadTextAttachment(text,{name,type:"text/plain"},active,location.pathname,composerText(active));}
-   finally{attaching=false;}
-   if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Automatic attachment failed ("+(upload?.reason||"unknown")+"). Save cached results, attach the file in Gemini, then select Send attached results.");}
+  phase="text staging";
+  if(new TextEncoder().encode(text).length>32768)return report("Results exceed the 32 KiB text limit. Save cached results for inspection.");
+  expectedDraft=normalizeDraft(text);
+  active.focus();
+  const ownership={text:expectedDraft,until:Date.now()+3000};ownedDraft=ownership;
+  setTimeout(()=>{if(ownedDraft===ownership)ownedDraft=null;},3100);
+  internalEdit=true;
+  let inserted=false;
+  try{inserted=document.execCommand("insertText",false,text);}finally{internalEdit=false;}
+  if(!inserted||normalizeDraft(composerText(resolveComposer(document)))!==expectedDraft){
+   record.status="held";await saveBatch(selected.identity,record);
+   return report("Text staging unconfirmed. Inspect the draft before sending.");
   }
   phase="wait scheduling";
   const s=await settings();
@@ -131,23 +125,18 @@ async function runMcpBatch(selected,options={}){
   while(Date.now()<record.due){
    hud?.notice("Results staged. Sending in "+Math.max(0,record.due-Date.now())+"ms.");
    await new Promise(r=>setTimeout(r,Math.min(500,Math.max(1,record.due-Date.now()))));
-   reason=await guard(true);if(reason)break;
+   reason=await guard();if(reason)break;
    const live=await settings();if(live?.dryRun){record.status="staged";await saveBatch(selected.identity,record);return report("Dry run enabled. Results held.");}
   }
-  reason=reason||await guard(true);
+  reason=reason||await guard();
   const finalSettings=await settings();
   if(reason||!finalSettings?.armed||finalSettings.dryRun){
    record.status="staged";await saveBatch(selected.identity,record);
-   return report(reason||"Sending disabled. Attachment held.");
+   return report(reason||"Sending disabled. Text held.");
   }
   phase="send preflight";
   const liveEditor=resolveComposer(document);
-  const deliveryReady=ed=>{
-   if(!ed)return false;
-   if(useText)return normalizeDraft(composerText(ed))===expectedDraft&&!composerHasAttachments(document);
-   const evidence=attachmentEvidence(name,ed,location.pathname,composerText(ed),Date.now()+1);
-   return evidence.filenameVisible&&!evidence.busy&&!evidence.blocked;
-  };
+  const deliveryReady=ed=>!!ed&&normalizeDraft(composerText(ed))===expectedDraft&&!composerHasAttachments(document);
   if(!deliveryReady(liveEditor)){
    record.status="staged";await saveBatch(selected.identity,record);
    return report("Results staged. Delivery unconfirmed; inspect the composer.");
@@ -165,16 +154,17 @@ async function runMcpBatch(selected,options={}){
   const enterFallback=!button;
   // Reserve before dispatch. An uncertain submission is never retried.
   record.status="send-attempted";await saveBatch(selected.identity,record);
-  reason=await guard(true);
+  reason=await guard();
   const latestEditor=resolveComposer(document),latestSettings=await settings();
   const validControl=enterFallback||resolveSendControl(latestEditor,controls)===button&&buttonEnabled(button);
   if(reason||!latestSettings?.armed||latestSettings.dryRun||!latestEditor||
    !deliveryReady(latestEditor)||!validControl){
    record.status="staged";await saveBatch(selected.identity,record);return report(reason||"Send held. Inspect the composer.");
   }
+  lastSentText=text;
   if(enterFallback){
    latestEditor.focus();
-   const finalReason=await guard(true);
+   const finalReason=await guard();
    if(finalReason||resolveComposer(document)!==latestEditor||!deliveryReady(latestEditor)){
     record.status="staged";await saveBatch(selected.identity,record);return report(finalReason||"Text send held.");
    }
@@ -182,11 +172,14 @@ async function runMcpBatch(selected,options={}){
    latestEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
   }else button.click();
   hud?.notice("Results submitted. Waiting for acknowledgment…");
+  let responseText=null,responseStable=0;
   for(let i=0;i<60;i++){
    await new Promise(r=>setTimeout(r,500));
-   const now=rawObservation();
-   if(now.conversation===initial.conversation&&now.count>initial.count&&
-    (now.latest==="user"||now.latest==="assistant"&&now.text!==initial.text)){
+   const now=rawObservation(),evidence=batchAckEvidence(now,initial,expectedDraft);
+   if(evidence==="response"&&responseText===now.text)responseStable++;
+   else if(evidence==="response"){responseText=now.text;responseStable=1;}
+   else {responseText=null;responseStable=0;}
+   if(evidence==="direct"||responseStable>=2){
     await browser.storage.local.remove(batchKey(selected.identity));
     hud?.notice("MCP results submission acknowledged.");return {ok:true,acknowledged:true};
    }
@@ -197,4 +190,4 @@ async function runMcpBatch(selected,options={}){
   return report("Batch stopped during "+phase+" ("+kind+"). Inspect cached results and the composer before retrying.");
  }finally{batchBusy=false;batchCancelled=false;}
 }
-if(typeof module!=="undefined")module.exports={validBatchId,batchFileText,sameBatch};
+if(typeof module!=="undefined")module.exports={validBatchId,batchFileText,sameBatch,batchAckEvidence};

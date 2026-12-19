@@ -179,3 +179,14 @@ The user reported a held draft after insertion. Dispatch now tolerates editor re
 
 ### Version 0.1.7
 User confirmed 0.1.6 sent Continue and Gemini produced Step 2. The HUD remained in uncertain acknowledgment. A distinct stable completed response can now acknowledge the send when the rendered user turn is unavailable. Offline regression passes. Live acknowledgment in this build remains unverified.
+
+### Version 0.3.7 — Automatic text delivery
+
+- [x] Make approval run tools and insert their results directly into Gemini’s text box.
+- [x] Remove attachment delivery and extra delivery buttons from the MCP workflow.
+- [x] Wait for the configured default and random delays before submitting, with Dry Run holding the draft.
+- [x] Recognize a stable changed assistant response when the visible turn count is unchanged.
+- [x] Cover text delivery, cached results, uncertain sends and the native host in offline tests.
+- [ ] Verify the packaged build in a live Firefox/Gemini session.
+
+An unconfirmed send remains reserved to prevent duplicate submission. The existing 32 KiB text limit remains in place. The separate Force Attach feature is unchanged.

@@ -33,17 +33,17 @@ test("approved batch traverses background and real native MCP host once per call
   vm.runInContext(source("continuation"),bg);vm.runInContext(source("background"),bg);
   const sender={id:"test",tab:{id:1},frameId:0,url:"https://gemini.google.com/app/test"};
   const browser={storage:{local:storage},runtime:{sendMessage:m=>listener(m,sender)}};
-  let file=null;
+  let text=null;
   const raw={conversation:"/app/test",count:2,latest:"assistant",state:"completed",text:"proposal",manual:0,draft:false,attachment:false};
   const ctx=vm.createContext({browser,Date,TextEncoder,Promise,setTimeout,clearTimeout,attaching:false,
-   document:{},location:{pathname:"/app/test"},hud:{notice(){}},proposal:async()=>structuredClone(selected),
-   rawObservation:()=>({...raw}),resolveComposer:()=>({}),captureSendControls:()=>new Map(),composerText:()=>"",
-   selectors:{},allVisible:()=>[],scheduleDelay:()=>1,
-   async uploadTextAttachment(text){file=text;raw.attachment=true;return {ok:true};}});
+   ownedDraft:null,internalEdit:false,lastSentText:"",composerHasAttachments:()=>false,
+   document:{execCommand(cmd,ui,value){assert.equal(cmd,"insertText");text=value;raw.draft=true;return true;}},location:{pathname:"/app/test"},hud:{notice(){}},proposal:async()=>structuredClone(selected),
+   rawObservation:()=>({...raw}),resolveComposer:()=>({focus(){}}),captureSendControls:()=>new Map(),composerText:()=>text||"",
+   selectors:{},allVisible:()=>[],scheduleDelay:()=>1});
   vm.runInContext(source("batch")+"\nglobalThis.run=runMcpBatch;",ctx);
   const result=await ctx.run(selected);
   assert.equal(result.staged,true);assert.equal(nativeCount,2);
-  const calls=JSON.parse(file.split("\n").slice(1).join("\n")).calls;
+  const calls=JSON.parse(text.split("\n").slice(1).join("\n")).calls;
   assert.equal(calls[0].result.content[0].text,"hello");
   assert.equal(JSON.parse(calls[1].result.content[0].text).timeZone,"America/Mexico_City");
   const duplicate=await listener({type:"geminova:page-mcp",operation:"call",...selected.requests[0],index:0,identity:selected.identity},sender);

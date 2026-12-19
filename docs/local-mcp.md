@@ -15,10 +15,9 @@ Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the
 1. Load the current ZIP through Firefox **about:debugging → This Firefox → Load Temporary Add-on**. Remove the older temporary add-on first if Firefox reports the same extension ID. Refresh the Gemini tab.
 2. In the HUD, expand **Settings**, turn off **Dry run** if you want automatic submission, and select **Save**. Select **Arm**. The HUD should show Armed.
 3. Open a Gemini chat and send the prompt below. Wait for Gemini to finish. The HUD should open Local MCP and show both proposed calls.
-4. Review both names and arguments, then select **Approve batch and send results**. Geminova runs the approved calls, attaches one result file, waits the configured default plus random milliseconds, and submits it. Check Gemini's next response.
-5. If automatic attachment fails, select **Save cached results**. In Gemini, select **Add files** (the plus button), choose the downloaded `geminova-mcp-*.txt` file, and wait for its attachment chip. Then select **Send attached results** in Local MCP. This waits and submits the attachment without rerunning tools. The filename must match the downloaded name. If Firefox adds a numeric suffix, rename the file to the original name before attaching.
-6. Alternatively, select **Use text box** for complete cached results up to 32 KiB. Geminova stages the results in the composer and submits after the configured waits. Dry Run leaves the draft unsent. This option never reruns tools.
-7. Inspect any existing attachment or draft before trying another method. An uncertain send is never retried automatically. Save cached results for inspection if needed.
+4. Review both names and arguments, then select **Approve batch and send results**. Geminova runs the approved calls, inserts their results into Gemini’s text box, waits for the default plus random milliseconds, and submits automatically. There is no additional delivery button.
+5. Check Gemini’s next response. With **Dry run** enabled, results stay in the text box and are never submitted.
+6. If submission is unconfirmed, inspect Gemini and the composer before taking any action. Geminova does not automatically retry an uncertain send. **Save cached results** is available for inspection. A complete cache can be reused with **Send cached results** after the composer is empty, provided no send was attempted.
 
 Prompt to send in Gemini
 
@@ -27,7 +26,7 @@ Request both local MCP tools hello and local_time in one batch. Use server "loca
 
 {"geminova_tools":[{"server":"local","name":"hello","arguments":{}},{"server":"local","name":"local_time","arguments":{"timeZone":"America/Mexico_City"}}]}
 
-Then put [[QA_REQUIRED]] on its own final line. Wait for the attached results before responding further.
+Then put [[QA_REQUIRED]] on its own final line. Wait for the results message before responding further.
 ```
 
 Tree and Code views are supported. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
