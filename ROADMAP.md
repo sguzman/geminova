@@ -201,3 +201,14 @@ An unconfirmed send remains reserved to prevent duplicate submission. The existi
 - [ ] Verify the packaged build in a live Firefox/Gemini session.
 
 Auto-approval covers configured allowlists, including any side-effecting tools the user configured. Dry Run still executes approved tools and holds the resulting draft without sending. The 32 KiB text limit remains in place.
+
+### Version 0.3.9 — Repeated MCP requests
+
+- [x] Track new observed turns so identical proposals can run again.
+- [x] Preserve the current turn token across page reloads in the same tab.
+- [x] Hold old proposals while a submitted turn is pending.
+- [x] Recognize a new stable response-rating control when Gemini omits a plain reply from the turn adapter.
+- [x] Test repeated requests, pending turns, reloads and rating acknowledgment offline.
+- [ ] Verify two consecutive MCP batches in Firefox/Gemini.
+
+The 0.3.8 live test confirmed one successful tool batch and reported a stalled repeat. The precise Gemini DOM remains unverified.

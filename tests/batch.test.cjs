@@ -106,3 +106,10 @@ test("matching uses parsed JSON and supports editor textContent when innerText a
  assert.equal(match({textContent:pretty},record),true);
  assert.equal(match({textContent:pretty.replace("line 1","different")},record),false);
 });
+test("a new stable rating acknowledges a plain response missing from the turn adapter",async()=>{
+ const f=fixture({ack:"none",fast:true}),before={isConnected:true,compareDocumentPosition:()=>4},after={};
+ f.ctx.latestResponseRating=()=>f.events.includes("send")?after:before;
+ f.ctx.newResponseRating=(a,b)=>a===before&&b===after;
+ assert.equal((await f.ctx.run(f.selected)).acknowledged,true);
+ assert.equal(await f.ctx.cache(f.id),null);
+});

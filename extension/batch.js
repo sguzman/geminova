@@ -68,6 +68,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
   if(!editor||initial.draft!==false&&!recovering||initial.attachment||initial.state!=="completed")
    return report("Clear the composer and wait for the response to finish.");
   const controls=captureSendControls(editor);
+  const initialRating=typeof latestResponseRating==="function"?latestResponseRating(document):null;
   if(record){
    if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
    if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
@@ -190,17 +191,23 @@ async function runMcpBatch(selected,{automatic=false}={}){
     record.status="staged";await saveBatch(selected.identity,record);return report(finalReason||"Text send held.");
    }
    // Try the focused composer once if Gemini exposes no send button.
+   if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);
    latestEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
-  }else button.click();
+  }else {if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);button.click();}
   hud?.notice("Results submitted. Waiting for acknowledgment…");
-  let responseText=null,responseStable=0;
+  let responseText=null,responseStable=0,rating=null,ratingStable=0;
   for(let i=0;i<60;i++){
    await new Promise(r=>setTimeout(r,500));
    const now=rawObservation(),evidence=batchAckEvidence(now,initial,expectedDraft);
    if(evidence==="response"&&responseText===now.text)responseStable++;
    else if(evidence==="response"){responseText=now.text;responseStable=1;}
    else {responseText=null;responseStable=0;}
-   if(evidence==="direct"||responseStable>=2){
+   const nextRating=typeof latestResponseRating==="function"?latestResponseRating(document):null;
+   if(now.conversation===initial.conversation&&now.draft===false&&!now.attachment&&
+      nextRating&&typeof newResponseRating==="function"&&newResponseRating(initialRating,nextRating)){
+    if(rating===nextRating)ratingStable++;else {rating=nextRating;ratingStable=1;}
+   }else {rating=null;ratingStable=0;}
+   if(evidence==="direct"||responseStable>=2||ratingStable>=2){
     await browser.storage.local.remove(batchKey(selected.identity));
     hud?.notice("MCP results submission acknowledged.");return {ok:true,acknowledged:true};
    }

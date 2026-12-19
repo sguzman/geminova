@@ -1,5 +1,6 @@
 "use strict";
 const documentId=crypto.randomUUID();
+const mcpTurns=createMcpTurnTracker(sessionStorage,()=>crypto.randomUUID());
 let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="",lastDispatch=null,ownedDraft=null;
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
@@ -14,9 +15,11 @@ for(const type of ["input","paste","drop","change","click","keydown"])document.a
  const editor=resolveComposer(document);
  if(type==="input"&&ownedDraft&&Date.now()<ownedDraft.until&&editor&&
   (target===editor||editor.contains(target))&&composerText(editor).trim()===ownedDraft.text)return;
- const sending=editor&&((type==="click"&&!!target?.closest?.(selectors.send))||
+ const clicked=type==="click"?target?.closest?.("button,[role=button]"):null;
+ const sending=editor&&((type==="click"&&(!!target?.closest?.(selectors.send)||!!clicked&&resolveSendControl(editor,new Map())===clicked))||
   (type==="keydown"&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!!target?.closest?.(selectors.composer)));
  if(sending&&composerText(editor).trim()){
+  rawObservation();mcpTurns.begin(latestResponseRating(document));
   lastSentText=composerText(editor).trim();
   if(/^\/app\/?$/.test(location.pathname))void browser.runtime.sendMessage({type:"geminova:new-chat-intent",document:documentId,manual}).catch(()=>{});
  }
@@ -40,7 +43,10 @@ function rawObservation(){
  const attachments=attaching||composerHasAttachments(document);
  const unsafeEditor=!editor||!!editor.querySelector("img,video,audio,[contenteditable=false]");
  const ready=e.composer===true&&e.draft===false&&!attachments&&!unsafeEditor;
- return {conversation,document:documentId,count:fallback?.count||turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:fallback?(lastSentText||"observed-user-turn"):userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
+ const raw={conversation,document:documentId,count:fallback?.count||turns.length,latest:e.latest,state:s.state,marker,draft:e.draft,attachment:attachments||unsafeEditor,ready,manual,text,user:userText(last),previousUser:fallback?(lastSentText||"observed-user-turn"):userText(prior),responseId:last?.getAttribute("data-response-id")||last?.id||"",stateReason:s.reason};
+ raw.mcpTurn=mcpTurns.observe(raw,last,mcpTurns.waiting()?latestResponseRating(document):null);
+ raw.mcpPending=mcpTurns.waiting();
+ return raw;
 }
 async function hash(text){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");}
 async function observation(){
@@ -114,15 +120,15 @@ async function submit(grant,before){
 let autoChecked="",autoFound="",autoAt=0,autoProposal=null;
 const autoAttempted=new Set();
 async function discoverMcp(raw){
- if(batchBusy||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
- const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId]);
+ if(batchBusy||raw.mcpPending||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
+ const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId,raw.mcpTurn]);
  if(key!==autoFound){
   if(key===autoChecked&&Date.now()-autoAt<10000)return;
   autoChecked=key;autoAt=Date.now();
   const found=await proposal({prepare:true});
   if(!found.ok)return;
   const current=rawObservation();
-  autoFound=JSON.stringify([current.conversation,current.count,current.text,current.responseId]);
+  autoFound=JSON.stringify([current.conversation,current.count,current.text,current.responseId,current.mcpTurn]);
   autoProposal=found;hud?.suggest(found);
  }
  const found=autoProposal;

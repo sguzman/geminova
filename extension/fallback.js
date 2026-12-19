@@ -57,4 +57,14 @@ function conversationStructure(doc) {
  }
  return {turns,last,fallback:null};
 }
-if(typeof module!=="undefined")module.exports={finalStatusLine,responseAction};
+// Rating controls can identify a completed answer even when it has no status
+// marker and Gemini omits its custom response elements.
+function latestResponseRating(doc){
+ return allVisible(doc,"button,[role='button']").filter(responseRating).at(-1)||null;
+}
+function newResponseRating(before,after){
+ if(!after||after===before)return false;
+ if(!before||before.isConnected===false)return true;
+ try{return !!(before.compareDocumentPosition(after)&4);}catch{return false;}
+}
+if(typeof module!=="undefined")module.exports={finalStatusLine,responseAction,latestResponseRating,newResponseRating};

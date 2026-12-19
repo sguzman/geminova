@@ -54,9 +54,48 @@ async function readToolRequests(last,prepare=false){
  })));
  return geminovaJsonViewer.unique([...local,...remote.flat()]);
 }
+// A repeated request can have identical text and a virtualized turn count.
+// Rotate only after observing a new turn following activity.
+function createMcpTurnTracker(storage,makeNonce){
+ let conversation=null,previous=null,pending=false,nonce=null;
+ const fingerprint=o=>{
+  const input=JSON.stringify([o.count,o.text,o.responseId]);let a=2166136261,b=5381;
+  for(let i=0;i<input.length;i++){const c=input.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b,33)^c;}
+  return (a>>>0).toString(16)+":"+(b>>>0).toString(16);
+ };
+ const key=c=>"geminovaMcpTurnV1:"+c;
+ const read=c=>{try{return JSON.parse(storage.getItem(key(c))||"null");}catch{return null;}};
+ const save=(c,s,n)=>{try{storage.setItem(key(c),JSON.stringify({signature:s,nonce:n}));}catch{}};
+ function observe(o,node,rating=null){
+  if(!o.conversation)return null;
+  if(conversation!==o.conversation){conversation=o.conversation;previous=null;pending=false;nonce=null;}
+  if(o.state==="generating"||o.latest==="user"){
+   if(previous)pending=true;
+   return null;
+  }
+  if(o.state!=="completed"||o.latest!=="assistant")return nonce;
+  const signature=fingerprint(o);
+  if(!previous){
+   const saved=read(conversation);
+   nonce=saved?.signature===signature&&typeof saved.nonce==="string"?saved.nonce:null;
+  }else if(pending&&(signature!==previous.signature||node&&node!==previous.node||
+      rating&&rating!==previous.rating&&node?.contains?.(rating))){
+   nonce=makeNonce();pending=false;
+  }else if(signature!==previous.signature){nonce=null;}
+  previous={signature,node,rating};save(conversation,signature,nonce);
+  return nonce;
+ }
+ function begin(rating=null){if(previous){pending=true;previous.rating=rating;}}
+ return {observe,begin,waiting:()=>pending};
+}
+function mcpProposalIdentity(raw,requests){
+ const parts=[raw.conversation,raw.count,raw.text,requests];
+ if(raw.mcpTurn)parts.push(raw.mcpTurn);
+ return JSON.stringify(parts);
+}
 async function proposal(options={}) {
  let raw=rawObservation();
- if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
+ if(!raw.conversation||raw.mcpPending||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
  const {last}=conversationStructure(document);
  let requests=await readToolRequests(last,options.prepare===true);
  if(!requests.length&&last?.isConnected===false){
@@ -65,10 +104,10 @@ async function proposal(options={}) {
  }
  // A viewer may have changed or the user may have navigated during a frame read.
  const after=rawObservation();
- if(after.conversation!==raw.conversation||after.count!==raw.count||after.latest!=="assistant"||after.state!=="completed")
+ if(after.conversation!==raw.conversation||after.count!==raw.count||after.mcpPending||after.mcpTurn!==raw.mcpTurn||after.latest!=="assistant"||after.state!=="completed")
   return {ok:false,reason:"Response changed. Review again."};
  raw=after;
  if(!requests.length||requests.length>MAX_TOOL_BATCH)return {ok:false,reason:requests.length?"Too many tool requests (maximum 8).":"No structured tool request detected."};
- return {ok:true,request:requests[0],requests,identity:await hash(JSON.stringify([raw.conversation,raw.count,raw.text,requests]))};
+ return {ok:true,request:requests[0],requests,identity:await hash(mcpProposalIdentity(raw,requests))};
 }
-if(typeof module!=="undefined")module.exports={toolRequest,toolEnvelope,MAX_TOOL_BATCH};
+if(typeof module!=="undefined")module.exports={toolRequest,toolEnvelope,MAX_TOOL_BATCH,createMcpTurnTracker,mcpProposalIdentity};
