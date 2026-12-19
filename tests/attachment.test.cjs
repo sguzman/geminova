@@ -10,13 +10,13 @@ test("rejects unsafe filename nonce",()=>assert.equal(fileSpec("x",0,"../foo").o
 test("accept filters",()=>{for(const x of ["",".txt","text/plain","image/png, .TXT","text/*"])assert.equal(acceptsText(x),true);assert.equal(acceptsText("image/*"),false);});
 const input=(index,extra={})=>({index,name:"",accept:".txt",disabled:false,occupied:false,...extra});
 test("prefers uniquely named Gemini input",()=>assert.equal(selectTransport([input(0),input(1,{name:"Filedata"})]).index,1));
-test("ambiguous inputs use file-only paste",()=>assert.equal(selectTransport([input(0),input(1)]).kind,"paste-file"));
+test("ambiguous inputs use file-only paste",()=>assert.equal(selectTransport([input(0),input(1)]).kind,"drop-file"));
 test("nearby input wins only with a clear distance gap",()=>{
  assert.equal(selectTransport([input(0,{distance:4}),input(1,{distance:9})]).index,0);
- assert.equal(selectTransport([input(0,{distance:4}),input(1,{distance:5})]).kind,"paste-file");
- assert.equal(selectTransport([input(0,{distance:20})]).kind,"paste-file");
+ assert.equal(selectTransport([input(0,{distance:4}),input(1,{distance:5})]).kind,"drop-file");
+ assert.equal(selectTransport([input(0,{distance:20})]).kind,"drop-file");
 });
-test("no viable input uses file-only paste",()=>assert.equal(selectTransport([input(0,{accept:"image/*"}),input(1,{occupied:true}),input(2,{disabled:true})]).kind,"paste-file"));
+test("no viable input uses file-only paste",()=>assert.equal(selectTransport([input(0,{accept:"image/*"}),input(1,{occupied:true}),input(2,{disabled:true})]).kind,"drop-file"));
 const e={sameComposer:true,filenameVisible:true,busy:false,blocked:false,draftChanged:false,expired:false};
 test("requires filename and no upload activity",()=>{assert.equal(checkAttachment(e),"attached");assert.equal(checkAttachment({...e,busy:true}),"pending");assert.equal(checkAttachment({...e,filenameVisible:false}),"pending");});
 test("timeout without filename is unconfirmed",()=>assert.equal(checkAttachment({...e,filenameVisible:false,expired:true}),"unconfirmed"));
@@ -43,4 +43,8 @@ test("upload reports the failed step without exposing result text",async()=>{
  vm.runInContext(readFileSync(path.join(__dirname,"../extension/attachment.js"),"utf8")+"\nglobalThis.upload=uploadTextAttachment;",local);
  const r=await local.upload("private",{name:"results.txt",type:"text/plain"},{}, "/app/a","");
  assert.equal(r.ok,false);assert.equal(r.reason,"create-file-Error");
+});
+
+test("a unique Gemini Filedata input can be selected across component boundaries",()=>{
+ assert.equal(selectTransport([input(0,{name:"Filedata",distance:30}),input(1,{distance:3})]).index,0);
 });

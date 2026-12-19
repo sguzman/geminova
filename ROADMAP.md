@@ -1,3 +1,13 @@
+# Current work — 0.3.4
+
+- [x] Replace synthetic clipboard paste with file drop when no unique upload input is available.
+- [x] Discover file inputs in component shadow roots and improve Gemini input selection.
+- [x] Add a cached-file manual attachment path with explicit sending and no repeated tool calls.
+- [x] Document the exact controls and recovery steps.
+- [ ] Confirm upload and submission in live Firefox/Gemini.
+
+The user observed paste-file-unavailable in 0.3.3. Automatic Gemini upload remains unverified.
+
 # Current work — 0.3.3
 
 - [x] Replace direct page-realm file construction with clean DOM constructors and a Firefox cloneInto fallback.

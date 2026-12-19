@@ -24,7 +24,9 @@ function batchTimeout(promise,ms){
   timer=setTimeout(()=>{const e=new Error();e.name="TimeoutError";reject(e);},ms);
  })]).finally(()=>clearTimeout(timer));
 }
-async function runMcpBatch(selected){
+function batchFilename(id){return "geminova-mcp-"+id.slice(0,12)+".txt";}
+async function runMcpBatch(selected,options={}){
+ const useAttached=options.useAttached===true;
  if(batchBusy||attaching||!validBatchId(selected?.identity))return {ok:false,reason:"Batch unavailable."};
  batchBusy=true;batchCancelled=false;
  const report=reason=>{hud?.notice(reason);return {ok:false,reason};};
@@ -37,7 +39,7 @@ async function runMcpBatch(selected){
   phase="settings check";
   const config=await settings();
   if(!config?.armed)return report("Arm Geminova before approving a batch.");
-  if(!editor||initial.draft!==false||initial.attachment||initial.state!=="completed")return report("Clear the composer and wait for the response to finish.");
+  if(!editor||initial.draft!==false||(!useAttached&&initial.attachment)||initial.state!=="completed")return report("Clear the composer and wait for the response to finish.");
   const controls=captureSendControls(editor);
   phase="cache read";
   let record=await batchCache(selected.identity);
@@ -45,6 +47,7 @@ async function runMcpBatch(selected){
    if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
    if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
   }else{
+   if(useAttached)return report("No complete cached results for this proposal.");
    phase="cache write";
    record={requests:fresh.requests,calls:[],complete:false,status:"running",created:Date.now()};
    await saveBatch(selected.identity,record);
@@ -85,20 +88,26 @@ async function runMcpBatch(selected){
    if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return "Gemini is busy or blocked.";
    return null;
   };
-  let reason=await guard();
+  let reason=await guard(useAttached);
   if(reason)return report(reason+" Results remain cached.");
   phase="proposal recheck";
   const current=await batchTimeout(proposal(),10000);
   if(!current.ok||!sameBatch(current,fresh))return report("Proposal changed. Results remain cached.");
-  const text=batchFileText(record),name="geminova-mcp-"+selected.identity.slice(0,12)+".txt";
+  const text=batchFileText(record),name=batchFilename(selected.identity);
   const active=resolveComposer(document);if(!active)return report("Composer unavailable. Results remain cached.");
-  phase="attachment upload";
-  record.status="uploading";await saveBatch(selected.identity,record);
-  attaching=true;
-  let upload;
-  try{upload=await uploadTextAttachment(text,{name,type:"text/plain"},active,location.pathname,composerText(active));}
-  finally{attaching=false;}
-  if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Attachment failed ("+(upload?.reason||"unknown")+"). Results cached; inspect the composer.");}
+  if(useAttached){
+   const evidence=attachmentEvidence(name,active,location.pathname,composerText(active),Date.now()+1);
+   if(!evidence.sameComposer||!evidence.filenameVisible||evidence.busy||evidence.blocked||evidence.draftChanged)
+    return report("Attach the saved "+name+" file in Gemini first.");
+  }else{
+   phase="attachment upload";
+   record.status="uploading";await saveBatch(selected.identity,record);
+   attaching=true;
+   let upload;
+   try{upload=await uploadTextAttachment(text,{name,type:"text/plain"},active,location.pathname,composerText(active));}
+   finally{attaching=false;}
+   if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Automatic attachment failed ("+(upload?.reason||"unknown")+"). Save cached results, attach the file in Gemini, then select Send attached results.");}
+  }
   phase="wait scheduling";
   const s=await settings();
   record.status="waiting";record.due=Date.now()+scheduleDelay({kind:"continue"},s);

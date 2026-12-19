@@ -15,7 +15,7 @@ function fixture({armed=true,dryRun=false,failIndex=-1}={}){
   hud:{notice(){}},proposal:async()=>selected,rawObservation:()=>({...raw}),resolveComposer:()=>editor,
   captureSendControls:()=>new Map(),composerText:()=>"",selectors:{},allVisible:()=>[],
   async uploadTextAttachment(text,spec){events.push("upload");assert.match(text,/Local MCP results/);assert.match(spec.name,/\.txt$/);raw.attachment=true;return {ok:true};},
-  scheduleDelay:()=>10,attachmentEvidence:()=>({filenameVisible:raw.attachment,busy:false,blocked:false}),
+  scheduleDelay:()=>10,attachmentEvidence:()=>({sameComposer:true,draftChanged:false,filenameVisible:raw.attachment,busy:false,blocked:false}),
   resolveSendControl:()=>button,buttonEnabled:()=>true});
  vm.runInContext(source+"\nglobalThis.run=runMcpBatch;globalThis.cache=batchCache;",ctx);
  return {ctx,selected,data,calls,events,raw,id};
@@ -44,4 +44,17 @@ test("manual edits during the wait hold the attachment",async()=>{
  const f=fixture();setTimeout(()=>{f.raw.manual++;},2);
  const r=await f.ctx.run(f.selected);
  assert.equal(r.ok,false);assert.equal(f.events.includes("send"),false);
+});
+
+test("explicitly sending a manually attached cached file never reruns tools or uploads",async()=>{
+ const f=fixture({dryRun:true});
+ assert.equal((await f.ctx.run(f.selected)).staged,true);
+ f.data.geminovaContinuationV1.dryRun=false;
+ f.events.length=0;
+ const r=await f.ctx.run(f.selected,{useAttached:true});
+ assert.equal(r.acknowledged,true);assert.deepEqual(f.events,["send"]);assert.equal(f.calls.length,2);
+});
+test("manual attachment mode cannot execute tools without a cache",async()=>{
+ const f=fixture();const r=await f.ctx.run(f.selected,{useAttached:true});
+ assert.equal(r.ok,false);assert.deepEqual(f.events,[]);
 });

@@ -10,22 +10,43 @@ function fileSpec(text,now,nonce,maxBytes=8*1024*1024){
 function acceptsText(accept){return !accept||accept.split(",").map(s=>s.trim().toLowerCase()).some(s=>[".txt","text/plain","text/*","*/*"].includes(s));}
 
 function selectTransport(inputs){
- const available=inputs.filter(x=>!x.disabled&&!x.occupied&&acceptsText(x.accept)&&(x.distance===undefined||x.distance<=12));
- const named=available.filter(x=>x.name==="Filedata"),pool=named.length?named:available;
+ const eligible=inputs.filter(x=>!x.disabled&&!x.occupied&&acceptsText(x.accept));
+ const named=eligible.filter(x=>x.name==="Filedata"&&(x.distance===undefined||x.distance<=48));
+ const available=eligible.filter(x=>x.distance===undefined||x.distance<=12);
+ const pool=named.length?named:available;
  if(pool.length===1)return {kind:"input",index:pool[0].index};
  if(pool.length>1&&pool.every(x=>Number.isFinite(x.distance))){
   const sorted=[...pool].sort((a,b)=>a.distance-b.distance);
   if(sorted[1].distance-sorted[0].distance>=2)return {kind:"input",index:sorted[0].index};
  }
- // A file-only paste avoids assigning a file to an unrelated upload control.
- return {kind:"paste-file"};
+ // A file drop avoids ambiguous input assignment.
+ return {kind:"drop-file"};
 }
+function composedParent(n){return n?.parentElement||n?.getRootNode?.().host||null;}
 function treeDistance(a,b){
  const ancestors=new Map();let n=a,d=0;
- while(n&&d<24){ancestors.set(n,d++);n=n.parentElement;}
+ while(n&&d<48){ancestors.set(n,d++);n=composedParent(n);}
  n=b;d=0;
- while(n&&d<24){if(ancestors.has(n))return d+ancestors.get(n);n=n.parentElement;d++;}
+ while(n&&d<48){if(ancestors.has(n))return d+ancestors.get(n);n=composedParent(n);d++;}
  return Infinity;
+}
+// File inputs may be hidden inside Gemini's component shadow roots.
+function uploadFileInputs(doc){
+ const roots=[doc],found=[],seen=new Set();let budget=30000;
+ for(let i=0;i<roots.length&&budget>0;i++){
+  const root=roots[i];
+  for(const input of root.querySelectorAll('input[type="file"]')){
+   let n=input,history=false;
+   while(n){if(n.matches?.(selectors.assistant+","+selectors.user)){history=true;break;}n=composedParent(n);}
+   if(!history&&!seen.has(input)){seen.add(input);found.push(input);}
+  }
+  const nodes=root.querySelectorAll("*");budget-=nodes.length;
+  if(budget<0)break;
+  for(const node of nodes){let shadow;try{shadow=node.openOrClosedShadowRoot||node.shadowRoot;}catch{}
+   if(shadow)roots.push(shadow);
+  }
+ }
+ return found;
 }
 function fileInputDiagnostics(doc){
  const editor=resolveComposer(doc);
@@ -87,7 +108,7 @@ function attachmentFailure(step,error){
 async function uploadTextAttachment(text,spec,editor,path,draft){
  let step="select-input";
  try{
-  const inputs=composerFiles(document);
+  const inputs=uploadFileInputs(document);
   const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name,distance:treeDistance(editor,n)})));
   if(transport.kind==="hold")return {ok:false,reason:transport.reason};
   step="create-file";
@@ -103,11 +124,13 @@ async function uploadTextAttachment(text,spec,editor,path,draft){
    input.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
    input.dispatchEvent(new Event("change",{bubbles:true,composed:true}));
   }else{
-   step="create-paste";
-   const paste=new ClipboardEvent("paste",{bubbles:true,cancelable:true,composed:true,clipboardData:dt});
-   if(!paste.clipboardData?.files?.length)return {ok:false,reason:"paste-file-unavailable"};
-   step="dispatch-paste";
-   editor.dispatchEvent(paste);
+   // Firefox can discard clipboardData on synthetic paste. A file drop
+   // carries DataTransfer directly and is only dispatched once.
+   step="create-drop";
+   const drop=new DragEvent("drop",{bubbles:true,cancelable:true,composed:true,dataTransfer:dt});
+   if(!drop.dataTransfer?.files?.length)return {ok:false,reason:"drop-file-unavailable"};
+   step="dispatch-drop";
+   editor.dispatchEvent(drop);
   }
   step="confirm-upload";
   const deadline=Date.now()+20000;
