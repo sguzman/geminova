@@ -4,7 +4,7 @@ let queue=Promise.resolve();
 function serial(fn){const job=queue.then(fn);queue=job.catch(()=>{});return job;}
 async function readStore(){return normalizeStore((await browser.storage.local.get(storageKey))[storageKey]||initialStore());}
 async function writeStore(s){await browser.storage.local.set({[storageKey]:s});}
-function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultWaitMs:s.defaultWaitMs,randomMaxMs:s.randomMaxMs,dryRun:s.dryRun,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight,acknowledged:!!t?.acknowledged};}
+function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultWaitMs:s.defaultWaitMs,randomMaxMs:s.randomMaxMs,dryRun:s.dryRun,autoApproveMcp:s.autoApproveMcp,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight,acknowledged:!!t?.acknowledged};}
 // Remove abandoned result files after 24 hours. The separate call journal remains.
 async function pruneBatchCache(){
  const all=await browser.storage.local.get(null),cutoff=Date.now()-24*60*60*1000;
@@ -44,9 +44,13 @@ browser.runtime.onMessage.addListener((m,sender)=>{
  if(m?.type==="geminova:page-settings"&&page)return serial(async()=>{
   const s=await readStore();
   if(!validSettings(m))throw Error("Invalid settings");
-  s.defaultWaitMs=m.defaultWaitMs;s.randomMaxMs=m.randomMaxMs;s.dryRun=m.dryRun;s.continuationText=m.text.trim();
+  s.defaultWaitMs=m.defaultWaitMs;s.randomMaxMs=m.randomMaxMs;s.dryRun=m.dryRun;if(typeof m.autoApproveMcp==="boolean")s.autoApproveMcp=m.autoApproveMcp;s.continuationText=m.text.trim();
   for(const t of Object.values(s.tabs)){t.pending=null;t.seenActivity=false;t.stable=null;t.stableCount=0;}
   await writeStore(s);return view(s,sender.tab.id);
+ });
+ if(m?.type==="geminova:mcp-seen"&&page&&typeof m.identity==="string"&&/^[a-f0-9]{64}$/.test(m.identity))return serial(async()=>{
+  const entries=(await browser.storage.local.get("geminovaMcpJournalV1")).geminovaMcpJournalV1||[];
+  return {seen:entries.some(k=>k===m.identity||k.startsWith(m.identity+":"))};
  });
  if(m?.type==="geminova:mcp"&&extensionPage||m?.type==="geminova:page-mcp"&&page){
   if(!["list","call"].includes(m.operation)||typeof m.server!=="string"||!/^[a-zA-Z0-9_-]{1,64}$/.test(m.server))return Promise.resolve({ok:false,error:"Invalid request"});
@@ -57,6 +61,7 @@ browser.runtime.onMessage.addListener((m,sender)=>{
    request.name=m.name;request.arguments=m.arguments;
    return (async()=>{
     const reserved=await serial(async()=>{
+     const state=await readStore();if(!state.armed)return false;
      const proposal=await browser.tabs.sendMessage(tabId,{type:"geminova:proposal"}).catch(()=>null);
      const index=m.index===undefined?0:m.index;
      if(!Number.isInteger(index)||index<0||index>=8||!proposal?.ok||proposal.identity!==m.identity||
@@ -92,7 +97,7 @@ browser.runtime.onMessage.addListener((m,sender)=>{
  if(m?.type==="geminova:settings")return serial(async()=>{
   const s=await readStore();
   if(!validSettings(m))throw Error("Invalid settings");
-  s.defaultWaitMs=m.defaultWaitMs;s.randomMaxMs=m.randomMaxMs;s.dryRun=m.dryRun;s.continuationText=m.text.trim();
+  s.defaultWaitMs=m.defaultWaitMs;s.randomMaxMs=m.randomMaxMs;s.dryRun=m.dryRun;if(typeof m.autoApproveMcp==="boolean")s.autoApproveMcp=m.autoApproveMcp;s.continuationText=m.text.trim();
   for(const t of Object.values(s.tabs)){t.pending=null;t.seenActivity=false;t.stable=null;t.stableCount=0;}
   await writeStore(s);return view(s,m.tabId);
  });

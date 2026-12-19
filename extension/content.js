@@ -111,18 +111,34 @@ async function submit(grant,before){
  recheck.editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
  return true;
 }
-let autoChecked="",autoFound="",autoAt=0;
+let autoChecked="",autoFound="",autoAt=0,autoProposal=null;
+const autoAttempted=new Set();
 async function discoverMcp(raw){
  if(batchBusy||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
  const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId]);
- if(key===autoFound||key===autoChecked&&Date.now()-autoAt<10000)return;
- autoChecked=key;autoAt=Date.now();
- const found=await proposal({prepare:true});
- if(found.ok){
+ if(key!==autoFound){
+  if(key===autoChecked&&Date.now()-autoAt<10000)return;
+  autoChecked=key;autoAt=Date.now();
+  const found=await proposal({prepare:true});
+  if(!found.ok)return;
   const current=rawObservation();
   autoFound=JSON.stringify([current.conversation,current.count,current.text,current.responseId]);
-  hud?.suggest(found);
+  autoProposal=found;hud?.suggest(found);
  }
+ const found=autoProposal;
+ if(!found||!lastView?.armed||!lastView.autoApproveMcp||autoAttempted.has(found.identity))return;
+ const cache=await batchCache(found.identity),editor=resolveComposer(document),current=rawObservation();
+ if(!editor||current.attachment||current.draft!==false&&!batchDraftMatches(editor,cache))return;
+ if(cache&&(!cache.complete||cache.status==="send-attempted"))return;
+ if(cache?.status==="staged"&&lastView.dryRun)return;
+ if(!cache){
+  const journal=await browser.runtime.sendMessage({type:"geminova:mcp-seen",identity:found.identity});
+  if(journal?.seen!==false){autoAttempted.add(found.identity);return;}
+ }
+ autoAttempted.add(found.identity);
+ void runMcpBatch(found,{automatic:true}).then(result=>{
+  if(!result.ok)hud?.notice(result.reason||"Automatic MCP batch held.");
+ }).catch(()=>hud?.notice("Automatic MCP batch stopped. Check the cache."));
 }
 async function tick(command="tick"){
  if(working||attaching)return {busy:true};working=true;

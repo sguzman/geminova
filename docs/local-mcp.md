@@ -13,11 +13,12 @@ Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the
 ## Test in Gemini
 
 1. Load the current ZIP through Firefox **about:debugging → This Firefox → Load Temporary Add-on**. Remove the older temporary add-on first if Firefox reports the same extension ID. Refresh the Gemini tab.
-2. In the HUD, expand **Settings**, turn off **Dry run** if you want automatic submission, and select **Save**. Select **Arm**. The HUD should show Armed.
-3. Open a Gemini chat and send the prompt below. Wait for Gemini to finish. The HUD should open Local MCP and show both proposed calls.
-4. Review both names and arguments, then select **Approve batch and send results**. Geminova runs the approved calls, inserts their results into Gemini’s text box, waits for the default plus random milliseconds, and submits automatically. There is no additional delivery button.
-5. Check Gemini’s next response. With **Dry run** enabled, results stay in the text box and are never submitted.
-6. If submission is unconfirmed, inspect Gemini and the composer before taking any action. Geminova does not automatically retry an uncertain send. **Save cached results** is available for inspection. A complete cache can be reused with **Send cached results** after the composer is empty, provided no send was attempted.
+2. In **Settings**, leave **Auto-approve configured MCP tools when armed** on and **Dry run** off. Select **Save**, then **Arm** if disarmed.
+3. Send the prompt below in Gemini. Once the response finishes, Geminova detects the proposal, runs the configured tools, inserts their results into the text box, waits for the default plus random milliseconds, and submits automatically. No per-batch approval is needed.
+4. If auto-approval is off, review the proposal and select **Approve batch and send results**. Dry run stages results without submitting.
+5. If submission is unconfirmed, inspect Gemini and the composer before retrying. An uncertain send is never repeated automatically. A matching cached draft can be resumed without rerunning tools. **Save cached results** is available for inspection.
+
+Auto-approval applies to every tool in the local bridge's configured allowlists, including tools with side effects. Turn it off in Settings if you want per-batch review.
 
 Prompt to send in Gemini
 

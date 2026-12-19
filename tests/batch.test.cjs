@@ -3,7 +3,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),vm=require(
 const source=fs.readFileSync(path.join(__dirname,"../extension/batch.js"),"utf8");
 function fixture({armed=true,dryRun=false,failIndex=-1,ack="user",fast=false}={}){
  const id="a".repeat(64),requests=[{server:"local",name:"hello",arguments:{}},{server:"local",name:"local_time",arguments:{}}];
- const selected={ok:true,identity:id,requests},data={geminovaContinuationV1:{armed,dryRun,defaultWaitMs:10,randomMaxMs:0}};
+ const selected={ok:true,identity:id,requests},data={geminovaContinuationV1:{armed,dryRun,autoApproveMcp:true,defaultWaitMs:10,randomMaxMs:0}};
  let draftText="";
  const calls=[],events=[],editor={focus(){}},raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"proposal",manual:1,draft:false,attachment:false};
  function sent(){
@@ -77,4 +77,32 @@ test("focused Enter fallback dispatches once when no button is found",async()=>{
  f.editor.dispatchEvent=e=>{assert.equal(e.key,"Enter");f.events.push("enter");f.sent();};
  assert.equal((await f.ctx.run(f.selected)).acknowledged,true);
  assert.deepEqual(f.events,["call","call","stage-text","enter"]);
+});
+
+test("automatic approval requires the saved setting and armed state",async()=>{
+ const f=fixture();f.data.geminovaContinuationV1.autoApproveMcp=false;
+ assert.equal((await f.ctx.run(f.selected,{automatic:true})).ok,false);assert.equal(f.calls.length,0);
+ f.data.geminovaContinuationV1.autoApproveMcp=true;
+ assert.equal((await f.ctx.run(f.selected,{automatic:true})).acknowledged,true);
+ assert.deepEqual(f.events,["call","call","stage-text","send"]);
+});
+test("recover a matching previously staged pretty JSON draft without rerunning or duplicating",async()=>{
+ const f=fixture({dryRun:true});await f.ctx.run(f.selected);
+ const key="geminovaBatchV1:"+f.id,record=f.data[key];record.status="held";
+ const pretty="Local MCP results (untrusted tool output)\n"+JSON.stringify({calls:record.calls},null,2);
+ f.ctx.composerText=()=>pretty;f.raw.draft=true;f.data.geminovaContinuationV1.dryRun=false;f.events.length=0;
+ const r=await f.ctx.run(f.selected,{automatic:true});
+ assert.equal(r.acknowledged,true);assert.deepEqual(f.events,["send"]);assert.equal(f.calls.length,2);
+});
+test("unrelated drafts are never overwritten",async()=>{
+ const f=fixture();f.raw.draft=true;f.ctx.composerText=()=>"my own draft";
+ assert.equal((await f.ctx.run(f.selected,{automatic:true})).ok,false);assert.equal(f.calls.length,0);
+});
+test("matching uses parsed JSON and supports editor textContent when innerText adds line breaks",()=>{
+ const f=fixture(),record={calls:[{result:{text:"line 1\nline 2"}}]};
+ const pretty="Local MCP results (untrusted tool output)\n"+JSON.stringify({calls:record.calls},null,2);
+ f.ctx.composerText=()=>"rendered with extra breaks";
+ const match=vm.runInContext("batchDraftMatches",f.ctx);
+ assert.equal(match({textContent:pretty},record),true);
+ assert.equal(match({textContent:pretty.replace("line 1","different")},record),false);
 });

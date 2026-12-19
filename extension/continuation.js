@@ -13,18 +13,19 @@ function parseMarker(text,defaultSeconds=300){
 }
 
 const MAX_WAIT_MS=86400000;
-function initialStore(){return {armed:false,defaultWaitMs:300,randomMaxMs:5000,dryRun:false,continuationText:"Continue",tabs:{},journal:{}};}
+function initialStore(){return {armed:false,defaultWaitMs:300,randomMaxMs:5000,dryRun:false,autoApproveMcp:true,continuationText:"Continue",tabs:{},journal:{}};}
 function normalizeStore(s){
  // Earlier builds displayed 300 in the seconds field. Adopt the requested millisecond setting.
  if(!Number.isInteger(s.defaultWaitMs))s.defaultWaitMs=Number.isInteger(s.defaultSeconds)?Math.min(MAX_WAIT_MS,Math.max(0,s.defaultSeconds)):300;
  if(!Number.isInteger(s.randomMaxMs))s.randomMaxMs=5000;
  if(typeof s.dryRun!=="boolean")s.dryRun=false;
+ if(typeof s.autoApproveMcp!=="boolean")s.autoApproveMcp=true;
  delete s.defaultSeconds;return s;
 }
 function validSettings(m){
  return Number.isInteger(m.defaultWaitMs)&&m.defaultWaitMs>=0&&m.defaultWaitMs<=MAX_WAIT_MS&&
  Number.isInteger(m.randomMaxMs)&&m.randomMaxMs>=0&&m.randomMaxMs<=MAX_WAIT_MS&&
- typeof m.dryRun==="boolean"&&typeof m.text==="string"&&!!m.text.trim()&&m.text.length<=200&&!/[\r\n]/.test(m.text);
+ typeof m.dryRun==="boolean"&&(m.autoApproveMcp===undefined||typeof m.autoApproveMcp==="boolean")&&typeof m.text==="string"&&!!m.text.trim()&&m.text.length<=200&&!/[\r\n]/.test(m.text);
 }
 function scheduleDelay(marker,s,random=Math.random){
  const base=marker.kind==="continue"||marker.defaultWait?s.defaultWaitMs:marker.seconds*1000;

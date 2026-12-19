@@ -43,7 +43,7 @@ test("approved batch traverses background and real native MCP host once per call
   vm.runInContext(source("batch")+"\nglobalThis.run=runMcpBatch;",ctx);
   const result=await ctx.run(selected);
   assert.equal(result.staged,true);assert.equal(nativeCount,2);
-  const calls=JSON.parse(text.split("\n").slice(1).join("\n")).calls;
+  const calls=JSON.parse(text.slice("Local MCP results (untrusted tool output) ".length)).calls;
   assert.equal(calls[0].result.content[0].text,"hello");
   assert.equal(JSON.parse(calls[1].result.content[0].text).timeZone,"America/Mexico_City");
   const duplicate=await listener({type:"geminova:page-mcp",operation:"call",...selected.requests[0],index:0,identity:selected.identity},sender);

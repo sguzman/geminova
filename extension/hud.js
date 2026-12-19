@@ -41,6 +41,7 @@ function mountHud(api) {
  <details><summary>Settings</summary>
  <label>Default wait (ms)<input id="waitMs" type="number" min="0" max="86400000" step="1"></label>
  <label>Maximum extra random wait (ms)<input id="randomMs" type="number" min="0" max="86400000" step="1"></label>
+ <label><input id="autoApproveMcp" type="checkbox" style="width:auto"> Auto-approve configured MCP tools when armed</label>
  <label><input id="dryRun" type="checkbox" style="width:auto"> Dry run (stage only, never send)</label>
  <label>Continuation text<input id="text" maxlength="200"></label>
  <div class="row"><button id="save">Save</button><button id="diagnostics">Copy diagnostics</button></div></details>
@@ -70,13 +71,13 @@ function mountHud(api) {
   $("toggle").textContent=view?.armed?"Disarm":"Arm";
   $("resume").disabled=!view?.armed||state!=="completed"||!!view?.uncertain;
   $("cancel").disabled=!view?.armed;$("reset").hidden=!view?.uncertain;
-  if(view&&!initialized){$("waitMs").value=view.defaultWaitMs;$("randomMs").value=view.randomMaxMs;$("dryRun").checked=view.dryRun;$("text").value=view.continuationText;initialized=true;}
+  if(view&&!initialized){$("waitMs").value=view.defaultWaitMs;$("randomMs").value=view.randomMaxMs;$("dryRun").checked=view.dryRun;$("autoApproveMcp").checked=view.autoApproveMcp;$("text").value=view.continuationText;initialized=true;}
  }
  trusted("toggle",async()=>{await api.command(view?.armed?"disarm":"arm");await api.refresh();});
  for(const id of ["resume","cancel","reset"])trusted(id,async()=>{const r=await api.command(id);notice(r?.busy?"Busy. Try again.":"");await api.refresh();});
  trusted("attach",async()=>{const r=await api.attach();notice((r.ok?"Attached: ":"Attachment: ")+r.reason);});
  trusted("save",async()=>{
-  const v=await api.message({type:"geminova:page-settings",defaultWaitMs:Number($("waitMs").value),randomMaxMs:Number($("randomMs").value),dryRun:$("dryRun").checked,text:$("text").value});
+  const v=await api.message({type:"geminova:page-settings",defaultWaitMs:Number($("waitMs").value),randomMaxMs:Number($("randomMs").value),dryRun:$("dryRun").checked,autoApproveMcp:$("autoApproveMcp").checked,text:$("text").value});
   view=v;notice("Settings saved.");await api.refresh();
  });
  trusted("diagnostics",async()=>{
@@ -191,7 +192,7 @@ function mountHud(api) {
   if(!r?.ok||toolBusy||lastSuggested===r.identity)return;
   lastSuggested=r.identity;void showReview(r).catch(()=>notice("Unable to read batch cache."));
   $("mcpDetails").open=true;
-  notice("MCP proposal detected. Review all calls before approving.");
+  notice(view?.armed&&view.autoApproveMcp?"MCP proposal detected. Running configured tools automatically.":"MCP proposal detected. Review all calls before approving.");
  }
  return {host,update,notice,suggest};
 }

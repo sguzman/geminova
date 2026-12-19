@@ -190,3 +190,14 @@ User confirmed 0.1.6 sent Continue and Gemini produced Step 2. The HUD remained 
 - [ ] Verify the packaged build in a live Firefox/Gemini session.
 
 An unconfirmed send remains reserved to prevent duplicate submission. The existing 32 KiB text limit remains in place. The separate Force Attach feature is unchanged.
+
+### Version 0.3.8 — Automatic MCP approval and text staging
+
+- [x] Persist auto-approval for configured tools while armed, enabled by default.
+- [x] Detect proposals and run approved batches without a per-batch click.
+- [x] Insert single-line JSON and verify parsed results across editor text representations.
+- [x] Resume matching cached drafts without rerunning tools or duplicating text.
+- [x] Cover automatic approval, draft recovery and duplicate prevention offline.
+- [ ] Verify the packaged build in a live Firefox/Gemini session.
+
+Auto-approval covers configured allowlists, including any side-effecting tools the user configured. Dry Run still executes approved tools and holds the resulting draft without sending. The 32 KiB text limit remains in place.
