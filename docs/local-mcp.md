@@ -17,7 +17,8 @@ Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the
 3. Open a Gemini chat and send the prompt below. Wait for Gemini to finish. The HUD should open Local MCP and show both proposed calls.
 4. Review both names and arguments, then select **Approve batch and send results**. Geminova runs the approved calls, attaches one result file, waits the configured default plus random milliseconds, and submits it. Check Gemini's next response.
 5. If automatic attachment fails, select **Save cached results**. In Gemini, select **Add files** (the plus button), choose the downloaded `geminova-mcp-*.txt` file, and wait for its attachment chip. Then select **Send attached results** in Local MCP. This waits and submits the attachment without rerunning tools. The filename must match the downloaded name. If Firefox adds a numeric suffix, rename the file to the original name before attaching.
-6. Inspect any existing attachment before adding another. An uncertain send is never retried automatically. Save cached results for inspection if needed.
+6. Alternatively, select **Use text box** for complete cached results up to 32 KiB. Geminova stages the results in the composer and submits after the configured waits. Dry Run leaves the draft unsent. This option never reruns tools.
+7. Inspect any existing attachment or draft before trying another method. An uncertain send is never retried automatically. Save cached results for inspection if needed.
 
 Prompt to send in Gemini
 

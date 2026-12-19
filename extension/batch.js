@@ -26,7 +26,8 @@ function batchTimeout(promise,ms){
 }
 function batchFilename(id){return "geminova-mcp-"+id.slice(0,12)+".txt";}
 async function runMcpBatch(selected,options={}){
- const useAttached=options.useAttached===true;
+ const useAttached=options.useAttached===true,useText=options.useText===true;
+ if(useAttached&&useText)return {ok:false,reason:"Choose one delivery method."};
  if(batchBusy||attaching||!validBatchId(selected?.identity))return {ok:false,reason:"Batch unavailable."};
  batchBusy=true;batchCancelled=false;
  const report=reason=>{hud?.notice(reason);return {ok:false,reason};};
@@ -47,7 +48,7 @@ async function runMcpBatch(selected,options={}){
    if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
    if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
   }else{
-   if(useAttached)return report("No complete cached results for this proposal.");
+   if(useAttached||useText)return report("No complete cached results for this proposal.");
    phase="cache write";
    record={requests:fresh.requests,calls:[],complete:false,status:"running",created:Date.now()};
    await saveBatch(selected.identity,record);
@@ -79,12 +80,15 @@ async function runMcpBatch(selected,options={}){
    }
    record.complete=true;record.status="ready";await saveBatch(selected.identity,record);
   }
+  let expectedDraft=null;
+  const normalizeDraft=t=>String(t||"").replace(/\r\n/g,"\n").trim();
   const guard=async(allowAttachment=false)=>{
    const current=rawObservation(),s=await settings();
    if(batchCancelled||!s?.armed)return "Batch stopped or disarmed.";
    if(current.conversation!==initial.conversation||current.count!==initial.count||current.text!==initial.text||
       current.latest!=="assistant"||current.state!=="completed"||current.manual!==initial.manual||
-      current.draft!==false||(!allowAttachment&&current.attachment))return "Conversation or composer changed.";
+      (expectedDraft===null?current.draft!==false:normalizeDraft(composerText(resolveComposer(document)))!==expectedDraft)||
+      (!allowAttachment&&current.attachment))return "Conversation or composer changed.";
    if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return "Gemini is busy or blocked.";
    return null;
   };
@@ -95,7 +99,18 @@ async function runMcpBatch(selected,options={}){
   if(!current.ok||!sameBatch(current,fresh))return report("Proposal changed. Results remain cached.");
   const text=batchFileText(record),name=batchFilename(selected.identity);
   const active=resolveComposer(document);if(!active)return report("Composer unavailable. Results remain cached.");
-  if(useAttached){
+  if(useText){
+   phase="text staging";
+   if(new TextEncoder().encode(text).length>32768)return report("Results exceed the 32 KiB text limit. Use a file.");
+   expectedDraft=normalizeDraft(text);
+   active.focus();internalEdit=true;
+   let inserted=false;
+   try{inserted=document.execCommand("insertText",false,text);}finally{internalEdit=false;}
+   if(!inserted||normalizeDraft(composerText(resolveComposer(document)))!==expectedDraft){
+    record.status="held";await saveBatch(selected.identity,record);
+    return report("Text staging unconfirmed. Inspect the draft before sending.");
+   }
+  }else if(useAttached){
    const evidence=attachmentEvidence(name,active,location.pathname,composerText(active),Date.now()+1);
    if(!evidence.sameComposer||!evidence.filenameVisible||evidence.busy||evidence.blocked||evidence.draftChanged)
     return report("Attach the saved "+name+" file in Gemini first.");
@@ -112,9 +127,9 @@ async function runMcpBatch(selected,options={}){
   const s=await settings();
   record.status="waiting";record.due=Date.now()+scheduleDelay({kind:"continue"},s);
   await saveBatch(selected.identity,record);
-  if(config.dryRun||s.dryRun){record.status="staged";await saveBatch(selected.identity,record);hud?.notice("Dry run: results attached, never sent.");return {ok:true,staged:true};}
+  if(config.dryRun||s.dryRun){record.status="staged";await saveBatch(selected.identity,record);hud?.notice("Dry run: results staged, never sent.");return {ok:true,staged:true};}
   while(Date.now()<record.due){
-   hud?.notice("Results attached. Sending in "+Math.max(0,record.due-Date.now())+"ms.");
+   hud?.notice("Results staged. Sending in "+Math.max(0,record.due-Date.now())+"ms.");
    await new Promise(r=>setTimeout(r,Math.min(500,Math.max(1,record.due-Date.now()))));
    reason=await guard(true);if(reason)break;
    const live=await settings();if(live?.dryRun){record.status="staged";await saveBatch(selected.identity,record);return report("Dry run enabled. Attachment held.");}
@@ -127,9 +142,14 @@ async function runMcpBatch(selected,options={}){
   }
   phase="send preflight";
   const liveEditor=resolveComposer(document);
-  const evidence=attachmentEvidence(name,liveEditor,location.pathname,liveEditor?composerText(liveEditor):"",Date.now()+1);
+  const deliveryReady=ed=>{
+   if(!ed)return false;
+   if(useText)return normalizeDraft(composerText(ed))===expectedDraft&&!composerHasAttachments(document);
+   const evidence=attachmentEvidence(name,ed,location.pathname,composerText(ed),Date.now()+1);
+   return evidence.filenameVisible&&!evidence.busy&&!evidence.blocked;
+  };
   const button=liveEditor&&resolveSendControl(liveEditor,controls);
-  if(!evidence.filenameVisible||evidence.busy||evidence.blocked||!button||!buttonEnabled(button)){
+  if(!deliveryReady(liveEditor)||!button||!buttonEnabled(button)){
    record.status="staged";await saveBatch(selected.identity,record);
    return report("Attachment staged. Send control unconfirmed; inspect the composer.");
   }
@@ -139,17 +159,17 @@ async function runMcpBatch(selected,options={}){
   const latestEditor=resolveComposer(document),latestSettings=await settings();
   if(reason||!latestSettings?.armed||latestSettings.dryRun||latestEditor!==liveEditor||
    resolveSendControl(latestEditor,controls)!==button||!buttonEnabled(button)||
-   !attachmentEvidence(name,latestEditor,location.pathname,composerText(latestEditor),Date.now()+1).filenameVisible){
+   !deliveryReady(latestEditor)){
    record.status="staged";await saveBatch(selected.identity,record);return report(reason||"Send held. Inspect the attachment.");
   }
-  button.click();hud?.notice("Attachment submitted. Waiting for acknowledgment…");
+  button.click();hud?.notice("Results submitted. Waiting for acknowledgment…");
   for(let i=0;i<60;i++){
    await new Promise(r=>setTimeout(r,500));
    const now=rawObservation();
    if(now.conversation===initial.conversation&&now.count>initial.count&&
     (now.latest==="user"||now.latest==="assistant"&&now.text!==initial.text)){
     await browser.storage.local.remove(batchKey(selected.identity));
-    hud?.notice("MCP attachment submission acknowledged.");return {ok:true,acknowledged:true};
+    hud?.notice("MCP results submission acknowledged.");return {ok:true,acknowledged:true};
    }
   }
   return report("Submission unconfirmed. Check Gemini before sending again.");

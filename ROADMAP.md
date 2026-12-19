@@ -1,3 +1,13 @@
+# Current work — 0.3.5
+
+- [x] Try Gemini's upload menu when no file input can be selected.
+- [x] Intercept the synthetic file-input click during that operation and assign the approved file.
+- [x] Offer an explicit text-box fallback for complete cached results, with delay and dry-run support.
+- [x] Test the upload-menu interception and text delivery with simulated DOM events.
+- [ ] Verify automatic attachment and submission in live Firefox/Gemini.
+
+The user confirmed manual file upload and submission worked. Automatic upload remains unverified. The text fallback is limited to 32 KiB to avoid freezing Firefox on large results.
+
 # Current work — 0.3.4
 
 - [x] Replace synthetic clipboard paste with file drop when no unique upload input is available.

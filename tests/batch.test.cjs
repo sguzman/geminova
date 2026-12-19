@@ -4,16 +4,18 @@ const source=fs.readFileSync(path.join(__dirname,"../extension/batch.js"),"utf8"
 function fixture({armed=true,dryRun=false,failIndex=-1}={}){
  const id="a".repeat(64),requests=[{server:"local",name:"hello",arguments:{}},{server:"local",name:"local_time",arguments:{}}];
  const selected={ok:true,identity:id,requests},data={geminovaContinuationV1:{armed,dryRun,defaultWaitMs:10,randomMaxMs:0}};
- const calls=[],events=[],editor={},raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"proposal",manual:1,draft:false,attachment:false};
+ let draftText="";
+ const calls=[],events=[],editor={focus(){}},raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"proposal",manual:1,draft:false,attachment:false};
  const button={click(){events.push("send");raw.count++;raw.latest="user";}};
  const browser={storage:{local:{
   async get(k){return {[k]:structuredClone(data[k])};},
   async set(o){Object.assign(data,structuredClone(o));},
   async remove(k){delete data[k];}
  }},runtime:{async sendMessage(m){calls.push(m);events.push("call");return m.index===failIndex?{ok:false,error:"uncertain"}:{ok:true,result:{content:[{type:"text",text:m.name}]}};}}};
- const ctx=vm.createContext({browser,TextEncoder,Date,setTimeout,clearTimeout,Promise,document:{},location:{pathname:"/app/a"},attaching:false,
+ const ctx=vm.createContext({browser,TextEncoder,Date,setTimeout,clearTimeout,Promise,document:{execCommand(cmd,ui,text){assert.equal(cmd,"insertText");draftText=text;raw.draft=true;events.push("stage-text");return true;}},
+  location:{pathname:"/app/a"},attaching:false,internalEdit:false,composerHasAttachments:()=>raw.attachment,
   hud:{notice(){}},proposal:async()=>selected,rawObservation:()=>({...raw}),resolveComposer:()=>editor,
-  captureSendControls:()=>new Map(),composerText:()=>"",selectors:{},allVisible:()=>[],
+  captureSendControls:()=>new Map(),composerText:()=>draftText,selectors:{},allVisible:()=>[],
   async uploadTextAttachment(text,spec){events.push("upload");assert.match(text,/Local MCP results/);assert.match(spec.name,/\.txt$/);raw.attachment=true;return {ok:true};},
   scheduleDelay:()=>10,attachmentEvidence:()=>({sameComposer:true,draftChanged:false,filenameVisible:raw.attachment,busy:false,blocked:false}),
   resolveSendControl:()=>button,buttonEnabled:()=>true});
@@ -57,4 +59,19 @@ test("explicitly sending a manually attached cached file never reruns tools or u
 test("manual attachment mode cannot execute tools without a cache",async()=>{
  const f=fixture();const r=await f.ctx.run(f.selected,{useAttached:true});
  assert.equal(r.ok,false);assert.deepEqual(f.events,[]);
+});
+
+test("text fallback stages cached output and sends once after the delay",async()=>{
+ const f=fixture({dryRun:true});
+ assert.equal((await f.ctx.run(f.selected)).staged,true);
+ f.data.geminovaContinuationV1.dryRun=false;f.raw.attachment=false;f.events.length=0;
+ const r=await f.ctx.run(f.selected,{useText:true});
+ assert.equal(r.acknowledged,true);assert.deepEqual(f.events,["stage-text","send"]);assert.equal(f.calls.length,2);
+});
+test("text fallback respects dry run and requires a cache",async()=>{
+ const f=fixture({dryRun:true});
+ assert.equal((await f.ctx.run(f.selected,{useText:true})).ok,false);assert.equal(f.calls.length,0);
+ await f.ctx.run(f.selected);f.raw.attachment=false;f.events.length=0;
+ assert.equal((await f.ctx.run(f.selected,{useText:true})).staged,true);
+ assert.deepEqual(f.events,["stage-text"]);
 });

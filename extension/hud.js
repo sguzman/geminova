@@ -49,7 +49,7 @@ function mountHud(api) {
  <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
  <pre id="preview"></pre><button type="button" id="run" disabled>Approve batch and send results</button>
  <div id="runStatus" class="muted" role="status" aria-live="polite"></div>
- <div class="row"><button id="downloadCache" hidden>Save cached results</button><button id="sendAttached" hidden>Send attached results</button><button id="clearCache" hidden>Clear cache</button></div>
+ <div class="row"><button id="downloadCache" hidden>Save cached results</button><button id="sendAttached" hidden>Send attached results</button><button id="useText" hidden>Use text box</button><button id="clearCache" hidden>Clear cache</button></div>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
@@ -84,7 +84,7 @@ function mountHud(api) {
   notice("Redacted diagnostics copied.");
  });
  trusted("collapse",async()=>{collapsed=!collapsed;$("body").hidden=collapsed;$("collapse").textContent=collapsed?"+":"−";$("collapse").title=collapsed?"Expand HUD":"Minimize HUD";});
- const clearReview=()=>{reviewed=null;$("run").disabled=true;$("downloadCache").hidden=true;$("sendAttached").hidden=true;$("clearCache").hidden=true;};
+ const clearReview=()=>{reviewed=null;$("run").disabled=true;$("downloadCache").hidden=true;$("sendAttached").hidden=true;$("useText").hidden=true;$("clearCache").hidden=true;};
  async function showReview(r){
   reviewed=r;preview(r.requests);$("run").disabled=false;
   const cache=await api.batchCache(r.identity);
@@ -92,6 +92,7 @@ function mountHud(api) {
   $("run").textContent=cache?"Attach cached results":"Approve batch and send results";
   $("downloadCache").hidden=!cache?.calls?.length;$("clearCache").hidden=!cache;
   $("sendAttached").hidden=!cache?.complete||cache.status==="send-attempted";
+  $("useText").hidden=$("sendAttached").hidden;
   if(cache&&(!cache.complete||cache.status==="send-attempted"))$("run").disabled=true;
  }
  trusted("clearCache",async()=>{
@@ -130,13 +131,13 @@ function mountHud(api) {
   const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
   await showReview(r);notice("Review all tools and arguments before approving.");
  });
- async function approveBatch(useAttached=false){
+ async function approveBatch(useAttached=false,useText=false){
   runNotice("Approval received. Checking the proposal…");
   if(toolBusy){runNotice("Another MCP operation is still running. Wait for it to finish.");return;}
   if(!reviewed){runNotice("Select Review proposal before approving.");return;}
   const selected=reviewed;clearReview();toolBusy=true;runActive=true;$("result").hidden=true;
   try{
-   const r=await api.runBatch(selected,{useAttached});
+   const r=await api.runBatch(selected,{useAttached,useText});
    if(!r.ok)runNotice(r.reason||"Batch held. Inspect the composer and cache.");
    else if(r.staged)runNotice("Dry run: attachment staged, never sent.");
    else runNotice("MCP attachment submission acknowledged.");
@@ -144,6 +145,7 @@ function mountHud(api) {
   }finally{toolBusy=false;runActive=false;}
  }
  trusted("sendAttached",async()=>{await approveBatch(true);});
+ trusted("useText",async()=>{await approveBatch(false,true);});
  // Gemini can intercept bubbling clicks. Handle the trusted approval in window
  // capture, and isolate its pointer events from the page's composer handlers.
  const approvalHit=e=>{

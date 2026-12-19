@@ -48,3 +48,23 @@ test("upload reports the failed step without exposing result text",async()=>{
 test("a unique Gemini Filedata input can be selected across component boundaries",()=>{
  assert.equal(selectTransport([input(0,{name:"Filedata",distance:30}),input(1,{distance:3})]).index,0);
 });
+test("upload menu intercepts the synthetic file picker and assigns the approved file",async()=>{
+ let listener=null,changes=[],prevented=false;
+ class Input{constructor(){this.tagName="INPUT";this.type="file";this.accept=".txt";this.disabled=false;this._files=[];}
+  get files(){return this._files;}set files(v){this._files=v;}
+  dispatchEvent(e){changes.push(e.type);}}
+ const fileInput=new Input(),control=label=>({getAttribute:k=>k==="aria-label"?label:null});
+ const add=control("Add files"),upload=control("Upload files");
+ upload.click=()=>listener({isTrusted:false,composedPath:()=>[fileInput],preventDefault(){prevented=true;},stopImmediatePropagation(){}});
+ add.click=()=>{};
+ const win={addEventListener:(_,fn)=>{listener=fn;},removeEventListener:()=>{listener=null;}};
+ const ctx=vm.createContext({window:win,HTMLInputElement:Input,Event:class{constructor(type){this.type=type;}},
+  document:{},location:{pathname:"/app/a"},queueMicrotask,setTimeout:fn=>{queueMicrotask(fn);},
+  allVisible:(_,selector)=>selector.startsWith("button")?[add]:[upload],
+  outsideHistory:()=>true,resolveComposer:()=>({}),composerText:()=>"",uploadFileInputs:()=>[]});
+ vm.runInContext(readFileSync(path.join(__dirname,"../extension/attachment.js"),"utf8")+"\nglobalThis.menu=tryGeminiUploadMenu;",ctx);
+ ctx.uploadFileInputs=()=>[];ctx.treeDistance=()=>1;ctx.outsideHistory=()=>true;
+ const r=await ctx.menu({files:[{name:"result.txt"}]},{},"/app/a","");
+ assert.equal(r.attempted,true);assert.equal(r.failed,false);assert.equal(prevented,true);
+ assert.deepEqual(changes,["input","change"]);assert.equal(fileInput.files[0].name,"result.txt");assert.equal(listener,null);
+});

@@ -104,6 +104,60 @@ function attachmentFailure(step,error){
  const name=["TypeError","ReferenceError","SecurityError","NotAllowedError","InvalidStateError","PermissionDeniedError"].includes(error?.name)?error.name:"Error";
  return {ok:false,reason:step+"-"+name};
 }
+function assignTransferToInput(input,dt){
+ const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"files")?.set;
+ if(!setter)return false;
+ setter.call(input,dt.files);
+ if(input.files?.length!==1||input.files[0].name!==dt.files[0].name)return false;
+ input.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
+ input.dispatchEvent(new Event("change",{bubbles:true,composed:true}));
+ return true;
+}
+function controlLabel(n){
+ return (n.getAttribute("aria-label")||n.getAttribute("title")||n.innerText||"").trim().toLowerCase().replace(/\s+/g," ");
+}
+function uniqueControl(nodes,labels){
+ const matches=nodes.filter(n=>labels.includes(controlLabel(n)));
+ return matches.length===1?matches[0]:null;
+}
+// Open Gemini's own upload menu to expose its file input. Intercept the
+// picker click only during this operation, and only for a file input.
+async function tryGeminiUploadMenu(dt,editor,path,draft){
+ const controls=allVisible(document,"button, [role=button]").filter(n=>
+  outsideHistory(n)&&treeDistance(editor,n)<=20&&!n.disabled);
+ const add=uniqueControl(controls,["add files","add file","add attachments","add attachment","open upload file menu","open upload files menu","upload and more","add files and more"]);
+ if(!add)return {attempted:false};
+ let attempted=false,failed=false;
+ const intercept=e=>{
+  if(e.isTrusted)return;
+  const input=e.composedPath().find(n=>n?.tagName==="INPUT"&&n.type==="file");
+  if(!input||input.disabled||!acceptsText(input.accept))return;
+  e.preventDefault();e.stopImmediatePropagation();attempted=true;
+  queueMicrotask(()=>{try{if(!assignTransferToInput(input,dt))failed=true;}catch{failed=true;}});
+ };
+ window.addEventListener("click",intercept,true);
+ try{
+  add.click();
+  for(let i=0;i<8;i++){
+   await new Promise(r=>setTimeout(r,100));
+   const active=resolveComposer(document);
+   if(!active||location.pathname!==path||composerText(active)!==draft)return {attempted:true,failed:true};
+   const inputs=uploadFileInputs(document);
+   const pick=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,
+    accept:n.accept,name:n.name,distance:treeDistance(active,n)})));
+   if(pick.kind==="input"&&assignTransferToInput(inputs[pick.index],dt))return {attempted:true};
+   const options=allVisible(document,'[role="menuitem"], [role="menu"] button, [role="menu"] [role="button"]');
+   const upload=uniqueControl(options,["upload files","upload file","upload from computer","upload from device"]);
+   if(upload){
+    upload.click();
+    await new Promise(r=>setTimeout(r,100));
+    return {attempted:true,failed:failed||!attempted};
+   }
+  }
+  return {attempted:false};
+ }catch{return {attempted:true,failed:true};}
+ finally{window.removeEventListener("click",intercept,true);}
+}
 // Upload once using a file-only transport. The caller owns the attachment lock.
 async function uploadTextAttachment(text,spec,editor,path,draft){
  let step="select-input";
@@ -116,21 +170,19 @@ async function uploadTextAttachment(text,spec,editor,path,draft){
   if(transport.kind==="input"){
    step="assign-file";
    const input=inputs[transport.index];
-   const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"files")?.set;
-   if(!setter)return {ok:false,reason:"file-assignment-unavailable"};
-   setter.call(input,dt.files);
-   if(input.files?.length!==1||input.files[0].name!==spec.name)return {ok:false,reason:"file-assignment-failed"};
    step="dispatch-input";
-   input.dispatchEvent(new Event("input",{bubbles:true,composed:true}));
-   input.dispatchEvent(new Event("change",{bubbles:true,composed:true}));
+   if(!assignTransferToInput(input,dt))return {ok:false,reason:"file-assignment-failed"};
   }else{
-   // Firefox can discard clipboardData on synthetic paste. A file drop
-   // carries DataTransfer directly and is only dispatched once.
-   step="create-drop";
-   const drop=new DragEvent("drop",{bubbles:true,cancelable:true,composed:true,dataTransfer:dt});
-   if(!drop.dataTransfer?.files?.length)return {ok:false,reason:"drop-file-unavailable"};
-   step="dispatch-drop";
-   editor.dispatchEvent(drop);
+   step="upload-menu";
+   const menu=await tryGeminiUploadMenu(dt,editor,path,draft);
+   if(menu.attempted){
+    if(menu.failed)return {ok:false,reason:"upload-menu-unconfirmed"};
+   }else{
+    step="create-drop";
+    const drop=new DragEvent("drop",{bubbles:true,cancelable:true,composed:true,dataTransfer:dt});
+    if(!drop.dataTransfer?.files?.length)return {ok:false,reason:"drop-file-unavailable"};
+    step="dispatch-drop";editor.dispatchEvent(drop);
+   }
   }
   step="confirm-upload";
   const deadline=Date.now()+20000;
