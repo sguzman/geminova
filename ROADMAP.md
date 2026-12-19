@@ -1,3 +1,15 @@
+# Current work — 0.3.1
+
+- [x] Detect a bounded batch of up to eight distinct MCP calls.
+- [x] Show all calls and require approval before execution.
+- [x] Cache results locally and attach one text file to the same conversation.
+- [x] Apply the default and random millisecond waits before submission, honoring Dry Run.
+- [x] Hold uncertain calls and sends, prevent repeated execution, and expire abandoned caches.
+- [x] Update Gemini instructions and add offline batch, delay and failure tests.
+- [ ] Verify attachment upload and acknowledgment in the user's live Gemini session.
+
+The native bridge and Nix registration are unchanged. Live attachment-only submission remains unverified.
+
 # Current work — 0.3.0
 
 - [x] Implement automatic MCP proposal discovery for JSON code and tree views.

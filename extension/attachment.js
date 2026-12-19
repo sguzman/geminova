@@ -60,6 +60,36 @@ function attachmentEvidence(filename,editor,path,draft,deadline){
  const busy=roots.some(n=>exact(n)&&(n.getAttribute("aria-busy")==="true"||!!n.closest('[aria-busy="true"]')||allVisible(n,'[role="progressbar"], [aria-busy="true"]').length>0))||allVisible(document,'[role="progressbar"], [aria-busy="true"]').some(n=>outsideHistory(n)&&!!n.closest(attachmentChipSelector));
  return {sameComposer,filenameVisible,busy,blocked:allVisible(document,selectors.alert).length>0||allVisible(document,selectors.stop).length>0,draftChanged:!active||composerText(active)!==draft,expired:Date.now()>=deadline};
 }
+// Upload once using a file-only transport. The caller owns the attachment lock.
+async function uploadTextAttachment(text,spec,editor,path,draft){
+  const inputs=composerFiles(document);
+  const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name,distance:treeDistance(editor,n)})));
+  if(transport.kind==="hold")return ({ok:false,reason:transport.reason});
+  // Construct the transfer in the page realm so Firefox's content-script
+  // wrappers do not hide its files from Gemini's event handlers.
+  const realm=window.wrappedJSObject||window;
+  const file=new realm.File([text],spec.name,{type:spec.type});
+  const dt=new realm.DataTransfer();dt.items.add(file);
+  if(transport.kind==="input"){
+   const input=inputs[transport.index];
+   const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"files")?.set;
+   if(!setter)return ({ok:false,reason:"file-assignment-unavailable"});
+   setter.call(input,dt.files);
+   if(input.files?.length!==1||input.files[0].name!==spec.name)return ({ok:false,reason:"file-assignment-failed"});
+   input.dispatchEvent(new realm.Event("input",{bubbles:true,composed:true}));
+   input.dispatchEvent(new realm.Event("change",{bubbles:true,composed:true}));
+  }else{
+   // One file-only paste attempt, no text/plain payload, no composer text fallback.
+   editor.dispatchEvent(new realm.ClipboardEvent("paste",{bubbles:true,cancelable:true,composed:true,clipboardData:dt}));
+  }
+  const deadline=Date.now()+20000;
+  for(;;){
+   const state=checkAttachment(attachmentEvidence(spec.name,editor,path,draft,deadline));
+   if(state==="attached")return ({ok:true,reason:"filename-confirmed",name:spec.name,bytes:spec.bytes,transport:transport.kind});
+   if(state!=="pending")return ({ok:false,reason:state,name:spec.name,bytes:spec.bytes,transport:transport.kind});
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+}
 let attaching=false,lastAttachment=null;
 async function forceAttach(){
  if(attaching)return {ok:false,reason:"extension-busy"};
@@ -82,33 +112,7 @@ async function forceAttach(){
   const spec=fileSpec(text,Date.now(),crypto.randomUUID().replace(/-/g,"").slice(0,12));
   if(!spec.ok)return finish(spec);
   if(!editor.isConnected||editorForAttachment()!==editor||location.pathname!==path||composerText(editor)!==draft||allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return finish({ok:false,reason:"composer-changed"});
-  const inputs=composerFiles(document);
-  const transport=selectTransport(inputs.map((n,index)=>({index,disabled:n.disabled,occupied:!!n.files?.length,accept:n.accept,name:n.name,distance:treeDistance(editor,n)})));
-  if(transport.kind==="hold")return finish({ok:false,reason:transport.reason});
-  // Construct the transfer in the page realm so Firefox's content-script
-  // wrappers do not hide its files from Gemini's event handlers.
-  const realm=window.wrappedJSObject||window;
-  const file=new realm.File([text],spec.name,{type:spec.type});
-  const dt=new realm.DataTransfer();dt.items.add(file);
-  if(transport.kind==="input"){
-   const input=inputs[transport.index];
-   const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"files")?.set;
-   if(!setter)return finish({ok:false,reason:"file-assignment-unavailable"});
-   setter.call(input,dt.files);
-   if(input.files?.length!==1||input.files[0].name!==spec.name)return finish({ok:false,reason:"file-assignment-failed"});
-   input.dispatchEvent(new realm.Event("input",{bubbles:true,composed:true}));
-   input.dispatchEvent(new realm.Event("change",{bubbles:true,composed:true}));
-  }else{
-   // One file-only paste attempt, no text/plain payload, no composer text fallback.
-   editor.dispatchEvent(new realm.ClipboardEvent("paste",{bubbles:true,cancelable:true,composed:true,clipboardData:dt}));
-  }
-  const deadline=Date.now()+20000;
-  for(;;){
-   const state=checkAttachment(attachmentEvidence(spec.name,editor,path,draft,deadline));
-   if(state==="attached")return finish({ok:true,reason:"filename-confirmed",name:spec.name,bytes:spec.bytes,transport:transport.kind});
-   if(state!=="pending")return finish({ok:false,reason:state,name:spec.name,bytes:spec.bytes,transport:transport.kind});
-   await new Promise(resolve=>setTimeout(resolve,250));
-  }
+  return finish(await uploadTextAttachment(text,spec,editor,path,draft));
  }catch{return finish({ok:false,reason:"clipboard-or-upload-error"});}
  finally{attaching=false;manual++;}
 }

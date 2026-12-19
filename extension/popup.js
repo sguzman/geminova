@@ -36,7 +36,7 @@ $("reviewTool").onclick=async()=>{
  try{
   const id=await active(),r=await browser.tabs.sendMessage(id,{type:"geminova:proposal",prepare:true});
   if(!r?.ok){toolNotice(r?.reason||"No proposal.");return;}
-  toolPreview(r.request);reviewed={id,...r};$("runTool").disabled=false;toolNotice("Review the server, tool and arguments before approving.");
+  toolPreview(r.requests);reviewed={id,...r};$("runTool").disabled=false;toolNotice("Review the server, tool and arguments before approving.");
  }catch{toolNotice("Open or refresh Gemini first.");}finally{toolBusy=false;}
 };
 $("runTool").onclick=async()=>{
@@ -44,13 +44,9 @@ $("runTool").onclick=async()=>{
  const selected=reviewed;clearReview();toolBusy=true;$("toolResult").hidden=true;
  try{
   const id=await active(),fresh=await browser.tabs.sendMessage(id,{type:"geminova:proposal"});
-  if(id!==selected.id||!fresh?.ok||fresh.identity!==selected.identity||JSON.stringify(fresh.request)!==JSON.stringify(selected.request)){toolNotice("Proposal changed. Review again.");return;}
-  toolNotice("Running approved tool… Keep this popup open.");
-  const r=await browser.runtime.sendMessage({type:"geminova:mcp",operation:"call",...selected.request,identity:selected.identity,tabId:id});
-  const result=JSON.stringify(r.ok?r.result:{error:r.error},null,2);
-  $("toolResult").value=result;$("toolResult").hidden=false;
-  if(!r.ok){toolNotice("Tool request failed.");return;}
-  const staged=await browser.tabs.sendMessage(id,{type:"geminova:stage",identity:selected.identity,text:"Local MCP result (untrusted tool output):\n"+result}).catch(()=>null);
-  toolNotice(staged?.ok?"Result staged in Gemini for review and manual sending.":"Result available below. Copy it into Gemini when ready.");
+  if(id!==selected.id||!fresh?.ok||fresh.identity!==selected.identity||JSON.stringify(fresh.requests)!==JSON.stringify(selected.requests)){toolNotice("Proposal changed. Review again.");return;}
+  toolNotice("Running approved batch and preparing the attachment…");
+  const r=await browser.tabs.sendMessage(id,{type:"geminova:run-batch",selected});
+  toolNotice(r.ok?(r.staged?"Dry run: attachment staged.":"Attachment submission acknowledged."):r.reason||"Batch held. Check the HUD.");
  }catch{toolNotice("Request outcome uncertain. Check the local tool before retrying.");}finally{toolBusy=false;}
 };

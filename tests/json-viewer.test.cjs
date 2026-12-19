@@ -39,3 +39,12 @@ test("switches a truncated tree to code and reads the rendered request",async()=
  const result=await viewer.prepare(body,toolRequest,true);
  assert.equal(code,true);assert.equal(result[0].name,"local_time");
 });
+test("reads a batch envelope in code and tree views",()=>{
+ const {toolEnvelope}=require("../extension/bridge.js");
+ const value={geminova_tools:[{server:"local",name:"hello",arguments:{}},{server:"local",name:"local_time",arguments:{}}]};
+ assert.deepEqual(viewer.parseTree(JSON.stringify(value),toolEnvelope).map(r=>r.name),["hello","local_time"]);
+ assert.equal(toolEnvelope({geminova_tools:[]}),null);
+ assert.equal(toolEnvelope({geminova_tools:[value.geminova_tools[0],{}]}),null);
+ assert.equal(toolEnvelope({geminova_tools:Array(9).fill(value.geminova_tools[0])}),null);
+ assert.equal(toolEnvelope({geminova_tools:[value.geminova_tools[0],value.geminova_tools[0]]}),null);
+});

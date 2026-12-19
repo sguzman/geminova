@@ -43,12 +43,12 @@
    const m=/^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(text.slice(i));
    if(!m)throw Error();return {value:JSON.parse(m[0]),end:i+m[0].length};
   }
-  const keys=/(?:"geminova_tool"|\bgeminova_tool\b)\s*:/g;let match;
+  const keys=/(?:"(geminova_tools?)"|\b(geminova_tools?)\b)\s*:/g;let match;
   while((match=keys.exec(text))&&found.length<16){
    try{
     const v=value(keys.lastIndex);
-    const request=validate({geminova_tool:v.value});
-    if(request){found.push(request);keys.lastIndex=v.end;}
+    const request=validate({[match[1]||match[2]]:v.value});
+    if(request){found.push(...[request].flat());keys.lastIndex=v.end;}
    }catch{}
   }
   return found;
@@ -91,7 +91,7 @@
    if(n.matches?.("pre,code,.cm-content,.monaco-editor .view-lines,textarea[readonly]")){
     for(const t of [n.value,n.innerText,n.textContent]){
      if(typeof t!=="string"||t.length>16384)continue;
-     try{const r=validate(JSON.parse(t));if(r)found.push(r);}catch{}
+     try{const r=validate(JSON.parse(t));if(r)found.push(...[r].flat());}catch{}
     }
    }
   }

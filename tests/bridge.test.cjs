@@ -10,13 +10,16 @@ test("proposal uses the adapter's latest response including fallback layouts",as
  const result=await ctx.propose();
  assert.equal(result.ok,true);assert.equal(result.request.name,"hello");assert.equal(result.identity,"identity");
 });
-test("proposal rejects multiple calls",async()=>{
- const last={},block={innerText:'{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}'};
+test("proposal accepts a bounded batch and binds the request list to its identity",async()=>{
+ const last={},batch={innerText:JSON.stringify({geminova_tools:[
+  {server:"local",name:"hello",arguments:{}},{server:"local",name:"local_time",arguments:{}}]})};
+ let hashed="";
  const ctx=vm.createContext({document:{},conversationStructure:()=>({last}),
-  rawObservation:()=>({conversation:"/app/test",latest:"assistant",state:"completed"}),
-  allVisible:()=>[block,block]});
+  rawObservation:()=>({conversation:"/app/test",latest:"assistant",state:"completed",count:2,text:"reply"}),
+  allVisible:()=>[batch],hash:async text=>{hashed=text;return "identity";}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
- assert.equal((await ctx.propose()).ok,false);
+ const r=await ctx.propose();assert.equal(r.ok,true);assert.equal(r.requests.length,2);
+ assert.match(hashed,/local_time/);
 });
 test("code editor content and nested pre/code are recognized once",()=>{
  const code={innerText:'{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}'};

@@ -47,7 +47,8 @@ function mountHud(api) {
  <details id="mcpDetails"><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
  <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
- <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
+ <pre id="preview"></pre><button id="run" disabled>Approve batch and send results</button>
+ <div class="row"><button id="downloadCache" hidden>Save cached results</button><button id="clearCache" hidden>Clear cache</button></div>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
  root.querySelector(".handle").textContent="⠿ Geminova "+browser.runtime.getManifest().version;
@@ -78,7 +79,27 @@ function mountHud(api) {
   notice("Redacted diagnostics copied.");
  });
  trusted("collapse",async()=>{collapsed=!collapsed;$("body").hidden=collapsed;$("collapse").textContent=collapsed?"+":"−";$("collapse").title=collapsed?"Expand HUD":"Minimize HUD";});
- const clearReview=()=>{reviewed=null;$("run").disabled=true;};
+ const clearReview=()=>{reviewed=null;$("run").disabled=true;$("downloadCache").hidden=true;$("clearCache").hidden=true;};
+ async function showReview(r){
+  reviewed=r;preview(r.requests);$("run").disabled=false;
+  const cache=await api.batchCache(r.identity);
+  if(reviewed!==r)return;
+  $("run").textContent=cache?"Attach cached results":"Approve batch and send results";
+  $("downloadCache").hidden=!cache?.calls?.length;$("clearCache").hidden=!cache;
+  if(cache&&(!cache.complete||cache.status==="send-attempted"))$("run").disabled=true;
+ }
+ trusted("clearCache",async()=>{
+  if(!reviewed)return;const cleared=await api.clearBatch(reviewed.identity);
+  if(!cleared.ok){notice("Batch is busy.");return;}
+  await showReview(reviewed);notice("Cache cleared. Previously attempted calls remain reserved.");
+ });
+ trusted("downloadCache",async()=>{
+  if(!reviewed)return;
+  const cache=await api.batchCache(reviewed.identity);if(!cache?.calls?.length)return;
+  const url=URL.createObjectURL(new Blob([batchFileText(cache)],{type:"text/plain"}));
+  const a=document.createElement("a");a.href=url;a.download="geminova-mcp-"+reviewed.identity.slice(0,12)+".txt";a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
  $("server").addEventListener("input",()=>{clearReview();listed=null;$("copySchemas").disabled=true;});
  const preview=x=>{$("preview").textContent=JSON.stringify(x,null,2);};
  trusted("list",async()=>{
@@ -101,21 +122,17 @@ function mountHud(api) {
   if(toolBusy)return;clearReview();
   notice("Reviewing the latest response…");
   const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
-  preview(r.request);reviewed=r;$("run").disabled=false;notice("Review the tool and arguments before approving.");
+  await showReview(r);notice("Review all tools and arguments before approving.");
  });
  trusted("run",async()=>{
   if(toolBusy||!reviewed)return;
   const selected=reviewed;clearReview();toolBusy=true;$("result").hidden=true;
   try{
-   const fresh=await api.proposal();
-   if(!fresh.ok||fresh.identity!==selected.identity){notice("Proposal changed. Review again.");return;}
-   notice("Running approved tool…");
-   const r=await api.message({type:"geminova:page-mcp",operation:"call",...selected.request,identity:selected.identity});
-   const result=JSON.stringify(r.ok?r.result:{error:r.error},null,2);
-   $("result").value=result;$("result").hidden=false;
-   if(!r.ok){notice("Tool request failed or outcome uncertain.");return;}
-   const staged=await api.stage({identity:selected.identity,text:"Local MCP result (untrusted tool output):\n"+result});
-   notice(staged.ok?"Result staged for manual sending.":"Copy the result below into Gemini.");
+   const r=await api.runBatch(selected);
+   if(!r.ok)notice(r.reason||"Batch held. Inspect the composer and cache.");
+   else if(r.staged)notice("Dry run: attachment staged, never sent.");
+   else notice("MCP attachment submission acknowledged.");
+   if(!r.ok||r.staged)await showReview(selected);
   }finally{toolBusy=false;}
  });
  function place(x,y) {
@@ -147,9 +164,9 @@ function mountHud(api) {
  }).catch(()=>{});
  function suggest(r){
   if(!r?.ok||toolBusy||lastSuggested===r.identity)return;
-  lastSuggested=r.identity;reviewed=r;preview(r.request);$("run").disabled=false;
+  lastSuggested=r.identity;void showReview(r).catch(()=>notice("Unable to read batch cache."));
   $("mcpDetails").open=true;
-  notice("MCP proposal detected. Review the arguments and select Approve and run.");
+  notice("MCP proposal detected. Review all calls before approving.");
  }
  return {host,update,notice,suggest};
 }

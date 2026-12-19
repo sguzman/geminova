@@ -5,6 +5,18 @@ function serial(fn){const job=queue.then(fn);queue=job.catch(()=>{});return job;
 async function readStore(){return normalizeStore((await browser.storage.local.get(storageKey))[storageKey]||initialStore());}
 async function writeStore(s){await browser.storage.local.set({[storageKey]:s});}
 function view(s,id){const t=s.tabs[String(id)];return {armed:s.armed,defaultWaitMs:s.defaultWaitMs,randomMaxMs:s.randomMaxMs,dryRun:s.dryRun,continuationText:s.continuationText,reason:t?.reason||"no-conversation",due:t?.pending?.due||null,marker:t?.marker||null,uncertain:!!t?.flight,acknowledged:!!t?.acknowledged};}
+// Remove abandoned result files after 24 hours. The separate call journal remains.
+async function pruneBatchCache(){
+ const all=await browser.storage.local.get(null),cutoff=Date.now()-24*60*60*1000;
+ const expired=Object.keys(all).filter(k=>k.startsWith("geminovaBatchV1:")&&
+  (!Number.isFinite(all[k]?.created)||all[k].created<cutoff));
+ if(expired.length)await browser.storage.local.remove(expired);
+}
+browser.alarms.onAlarm.addListener(a=>{if(a.name==="prune-mcp-cache")void pruneBatchCache().catch(()=>{});});
+void (async()=>{
+ if(!await browser.alarms.get("prune-mcp-cache"))await browser.alarms.create("prune-mcp-cache",{periodInMinutes:60});
+ await pruneBatchCache();
+})().catch(()=>{});
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id)return undefined;
  const page=!!sender.tab&&sender.frameId===0&&sender.url?.startsWith("https://gemini.google.com/");
@@ -46,10 +58,13 @@ browser.runtime.onMessage.addListener((m,sender)=>{
    return (async()=>{
     const reserved=await serial(async()=>{
      const proposal=await browser.tabs.sendMessage(tabId,{type:"geminova:proposal"}).catch(()=>null);
-     if(!proposal?.ok||proposal.identity!==m.identity||JSON.stringify(proposal.request)!==JSON.stringify({server:m.server,name:m.name,arguments:m.arguments}))return false;
+     const index=m.index===undefined?0:m.index;
+     if(!Number.isInteger(index)||index<0||index>=8||!proposal?.ok||proposal.identity!==m.identity||
+      JSON.stringify(proposal.requests?.[index])!==JSON.stringify({server:m.server,name:m.name,arguments:m.arguments}))return false;
      const key="geminovaMcpJournalV1", entries=(await browser.storage.local.get(key))[key]||[];
-     if(entries.includes(m.identity))return false;
-     entries.push(m.identity);await browser.storage.local.set({[key]:entries.slice(-200)});return true;
+     const reservation=m.identity+":"+index;
+     if(entries.includes(reservation)||entries.includes(m.identity))return false;
+     entries.push(reservation);await browser.storage.local.set({[key]:entries.slice(-200)});return true;
     });
     if(!reserved)return {ok:false,error:"Proposal changed or already attempted"};
     // A failed transport may still have executed the tool. Keep the reservation.

@@ -52,7 +52,7 @@ async function observation(){
 function unchanged(a,b){return a.conversation===b.conversation&&a.count===b.count&&a.latest===b.latest&&a.state===b.state&&a.manual===b.manual&&a.text===b.text&&a.previousUser===b.previousUser&&a.ready===b.ready&&a.draft===b.draft&&a.attachment===b.attachment;}
 async function submit(grant,before){
  lastDispatch="preflight-held";
- if(attaching)return false;
+ if(attaching||batchBusy)return false;
  const now=rawObservation();
  if(!unchanged(before,now)||now.state!=="completed"||!now.ready||now.conversation!==grant.conversation||!["continue","wait"].includes(now.marker.kind))return false;
  const initialStore=(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
@@ -113,7 +113,7 @@ async function submit(grant,before){
 }
 let autoChecked="",autoFound="",autoAt=0;
 async function discoverMcp(raw){
- if(raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
+ if(batchBusy||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
  const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId]);
  if(key===autoFound||key===autoChecked&&Date.now()-autoAt<10000)return;
  autoChecked=key;autoAt=Date.now();
@@ -158,13 +158,14 @@ async function tick(command="tick"){
 browser.runtime.onMessage.addListener((m,sender)=>{
  if(sender.id!==browser.runtime.id||sender.tab)return undefined;
  if(m?.type==="geminova:proposal")return proposal({prepare:m.prepare===true});
- if(m?.type==="geminova:stage")return stageResult(m);
+ if(m?.type==="geminova:run-batch")return runMcpBatch(m.selected);
  if(m?.type==="geminova:snapshot")return Promise.resolve({ ...snapshot(document,location),view:lastView,attachment:lastAttachment,attaching});
  if(m?.type==="geminova:force-attach")return forceAttach();
  if(m?.type==="geminova:command"&&["arm","disarm","resume","cancel","reset"].includes(m.command))return tick(m.command);
  return undefined;
 });
 async function hudCommand(command){
+ if(batchBusy&&["disarm","cancel"].includes(command))batchCancelled=true;
  if(command==="disarm"){
   lastView=await browser.runtime.sendMessage({type:"geminova:page-disarm"});
   hud?.update(lastView,hudState);return {};
@@ -172,7 +173,7 @@ async function hudCommand(command){
  for(let i=0;working&&i<40;i++)await new Promise(r=>setTimeout(r,50));
  return tick(command);
 }
-hud=mountHud({command:hudCommand,attach:forceAttach,proposal,stage:stageResult,
+hud=mountHud({command:hudCommand,attach:()=>batchBusy?Promise.resolve({ok:false,reason:"batch-busy"}):forceAttach(),proposal,runBatch:runMcpBatch,batchCache,clearBatch,
  diagnostics:()=>({state:hudState,decision:lastView?.reason||null,...composerDiagnostics(document),
   turns:rawObservation().count,latest:rawObservation().latest,marker:rawObservation().marker.kind,lastDispatch,
   draftPresent:!!resolveComposer(document)&&!!composerText(resolveComposer(document)).trim(),

@@ -1,0 +1,136 @@
+"use strict";
+// Results stay in extension storage until delivery is acknowledged or the user clears them.
+// A reservation is written before each native call; interrupted calls are never retried.
+let batchBusy=false,batchCancelled=false;
+const BATCH_PREFIX="geminovaBatchV1:";
+const batchKey=id=>BATCH_PREFIX+id;
+function validBatchId(id){return typeof id==="string"&&/^[a-f0-9]{64}$/.test(id);}
+async function batchCache(id){
+ if(!validBatchId(id))return null;
+ const key=batchKey(id);return (await browser.storage.local.get(key))[key]||null;
+}
+async function saveBatch(id,record){await browser.storage.local.set({[batchKey(id)]:record});}
+async function clearBatch(id){
+ if(batchBusy||!validBatchId(id))return {ok:false};
+ await browser.storage.local.remove(batchKey(id));return {ok:true};
+}
+function batchFileText(record){
+ return "Local MCP results (untrusted tool output)\n"+JSON.stringify({calls:record.calls},null,2);
+}
+function sameBatch(a,b){return a?.identity===b?.identity&&JSON.stringify(a?.requests)===JSON.stringify(b?.requests);}
+async function runMcpBatch(selected){
+ if(batchBusy||attaching||!validBatchId(selected?.identity))return {ok:false,reason:"Batch unavailable."};
+ batchBusy=true;batchCancelled=false;
+ const report=reason=>{hud?.notice(reason);return {ok:false,reason};};
+ try{
+  const fresh=await proposal();
+  if(!fresh.ok||!sameBatch(fresh,selected))return report("Proposal changed. Review again.");
+  const initial=rawObservation(),editor=resolveComposer(document);
+  const settings=async()=>(await browser.storage.local.get("geminovaContinuationV1")).geminovaContinuationV1;
+  const config=await settings();
+  if(!config?.armed)return report("Arm Geminova before approving a batch.");
+  if(!editor||initial.draft!==false||initial.attachment||initial.state!=="completed")return report("Clear the composer and wait for the response to finish.");
+  const controls=captureSendControls(editor);
+  let record=await batchCache(selected.identity);
+  if(record){
+   if(!record.complete||record.status==="send-attempted")return report("Previous outcome is uncertain. Inspect the local tool and cache before clearing it.");
+   if(JSON.stringify(record.requests)!==JSON.stringify(fresh.requests))return report("Cached proposal differs.");
+  }else{
+   record={requests:fresh.requests,calls:[],complete:false,status:"running",created:Date.now()};
+   await saveBatch(selected.identity,record);
+   for(let index=0;index<fresh.requests.length;index++){
+    if(batchCancelled||!(await settings())?.armed)break;
+    const request=fresh.requests[index];
+    record.inFlight=index;await saveBatch(selected.identity,record);
+    hud?.notice("Running approved tool "+(index+1)+" of "+fresh.requests.length+"…");
+    const reply=await browser.runtime.sendMessage({type:"geminova:page-mcp",operation:"call",
+     ...request,index,identity:selected.identity}).catch(()=>({ok:false,error:"Transport failed; outcome uncertain"}));
+    record.calls.push({ ...request,...(reply?.ok?{result:reply.result}:{error:reply?.error||"Outcome uncertain"})});
+    delete record.inFlight;
+    if(new TextEncoder().encode(batchFileText(record)).length>8*1024*1024){
+     record.calls[record.calls.length-1]={...request,error:"Result exceeds the batch cache limit; check the local tool."};
+     record.status="interrupted";await saveBatch(selected.identity,record);
+     return report("Batch exceeded the cache limit. Check the local tool.");
+    }
+    await saveBatch(selected.identity,record);
+    if(!reply?.ok){
+     for(const rest of fresh.requests.slice(index+1))record.calls.push({...rest,error:"Not run after an uncertain outcome"});
+     record.status="interrupted";await saveBatch(selected.identity,record);
+     return report("A tool outcome is uncertain. Check the local tool before requesting a new batch.");
+    }
+   }
+   if(record.calls.length!==fresh.requests.length){
+    record.status="interrupted";await saveBatch(selected.identity,record);
+    return report("Batch stopped. Check completed calls before requesting a new batch.");
+   }
+   record.complete=true;record.status="ready";await saveBatch(selected.identity,record);
+  }
+  const guard=async(allowAttachment=false)=>{
+   const current=rawObservation(),s=await settings();
+   if(batchCancelled||!s?.armed)return "Batch stopped or disarmed.";
+   if(current.conversation!==initial.conversation||current.count!==initial.count||current.text!==initial.text||
+      current.latest!=="assistant"||current.state!=="completed"||current.manual!==initial.manual||
+      current.draft!==false||(!allowAttachment&&current.attachment))return "Conversation or composer changed.";
+   if(allVisible(document,selectors.stop).length||allVisible(document,selectors.alert).length)return "Gemini is busy or blocked.";
+   return null;
+  };
+  let reason=await guard();
+  if(reason)return report(reason+" Results remain cached.");
+  const current=await proposal();
+  if(!current.ok||!sameBatch(current,fresh))return report("Proposal changed. Results remain cached.");
+  const text=batchFileText(record),name="geminova-mcp-"+selected.identity.slice(0,12)+".txt";
+  const active=resolveComposer(document);if(!active)return report("Composer unavailable. Results remain cached.");
+  record.status="uploading";await saveBatch(selected.identity,record);
+  attaching=true;
+  let upload;
+  try{upload=await uploadTextAttachment(text,{name,type:"text/plain"},active,location.pathname,composerText(active));}
+  finally{attaching=false;}
+  if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Attachment unconfirmed. Results cached; inspect the composer.");}
+  const s=await settings();
+  record.status="waiting";record.due=Date.now()+scheduleDelay({kind:"continue"},s);
+  await saveBatch(selected.identity,record);
+  if(config.dryRun||s.dryRun){record.status="staged";await saveBatch(selected.identity,record);hud?.notice("Dry run: results attached, never sent.");return {ok:true,staged:true};}
+  while(Date.now()<record.due){
+   hud?.notice("Results attached. Sending in "+Math.max(0,record.due-Date.now())+"ms.");
+   await new Promise(r=>setTimeout(r,Math.min(500,Math.max(1,record.due-Date.now()))));
+   reason=await guard(true);if(reason)break;
+   const live=await settings();if(live?.dryRun){record.status="staged";await saveBatch(selected.identity,record);return report("Dry run enabled. Attachment held.");}
+  }
+  reason=reason||await guard(true);
+  const finalSettings=await settings();
+  if(reason||!finalSettings?.armed||finalSettings.dryRun){
+   record.status="staged";await saveBatch(selected.identity,record);
+   return report(reason||"Sending disabled. Attachment held.");
+  }
+  const liveEditor=resolveComposer(document);
+  const evidence=attachmentEvidence(name,liveEditor,location.pathname,liveEditor?composerText(liveEditor):"",Date.now()+1);
+  const button=liveEditor&&resolveSendControl(liveEditor,controls);
+  if(!evidence.filenameVisible||evidence.busy||evidence.blocked||!button||!buttonEnabled(button)){
+   record.status="staged";await saveBatch(selected.identity,record);
+   return report("Attachment staged. Send control unconfirmed; inspect the composer.");
+  }
+  // Persist the attempt first. Never automatically retry an uncertain submission.
+  record.status="send-attempted";await saveBatch(selected.identity,record);
+  reason=await guard(true);
+  const latestEditor=resolveComposer(document),latestSettings=await settings();
+  if(reason||!latestSettings?.armed||latestSettings.dryRun||latestEditor!==liveEditor||
+   resolveSendControl(latestEditor,controls)!==button||!buttonEnabled(button)||
+   !attachmentEvidence(name,latestEditor,location.pathname,composerText(latestEditor),Date.now()+1).filenameVisible){
+   record.status="staged";await saveBatch(selected.identity,record);return report(reason||"Send held. Inspect the attachment.");
+  }
+  button.click();hud?.notice("Attachment submitted. Waiting for acknowledgment…");
+  for(let i=0;i<60;i++){
+   await new Promise(r=>setTimeout(r,500));
+   const now=rawObservation();
+   if(now.conversation===initial.conversation&&now.count>initial.count&&
+    (now.latest==="user"||now.latest==="assistant"&&now.text!==initial.text)){
+    await browser.storage.local.remove(batchKey(selected.identity));
+    hud?.notice("MCP attachment submission acknowledged.");return {ok:true,acknowledged:true};
+   }
+  }
+  return report("Submission unconfirmed. Check Gemini before sending again.");
+ }catch{
+  return report("Batch interrupted. Inspect cached results and the composer before retrying.");
+ }finally{batchBusy=false;batchCancelled=false;}
+}
+if(typeof module!=="undefined")module.exports={validBatchId,batchFileText,sameBatch};

@@ -8,9 +8,13 @@ nix run github:sguzman/geminova
 
 This builds the bridge, registers it with Firefox for your user, creates a Nix GC root, and tests discovery of `hello` and `local_time`. No daemon needs to stay running. Firefox starts the native bridge when Geminova requests a tool. The command replaces an earlier Geminova registration when it recognizes it and preserves server configuration.
 
-Refresh Gemini with Geminova 0.2.1 loaded. Open **Local MCP** in the HUD, enter the server name printed by the command, and select **List tools**. The default is `local`. If that name already belongs to another configured server, the built-ins use `geminova_builtin`.
+Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the HUD, enter the server name printed by the command, and select **List tools**. The default is `local`. If that name already belongs to another configured server, the built-ins use `geminova_builtin`.
 
-Ask Gemini to propose `hello`. Geminova detects the proposal automatically and opens the HUD preview. Inspect it and select **Approve and run**. Tree and Code views are supported, including accessible shadow roots and matching Gemini frames. The result is staged for manual sending. Try `local_time` with an optional `timeZone` such as `America/Mexico_City`. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+Ask Gemini to propose `hello` and `local_time` together. Geminova detects the proposal automatically and opens the HUD preview. Arm Geminova, review every call and select **Approve batch and send results**. Tree and Code views are supported. Calls run sequentially. The combined results are cached locally and attached as one `geminova-mcp-*.txt` file. Once the upload is confirmed, Geminova waits the configured default milliseconds plus a random delay up to the configured maximum, then submits the attachment. Dry Run attaches the file and never submits.
+
+**Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+
+If a tool outcome is uncertain, Geminova stops the batch. Check the local tool before requesting another call. The HUD can save partial cached results for inspection. If uploading or sending is unconfirmed, inspect the composer before taking action. Complete cached results can be attached again after clearing any existing draft or attachment. An uncertain send is never retried automatically. Cached files are removed after acknowledged submission, explicit clearing, or the hourly cleanup of entries older than 24 hours. The call journal retains duplicate-prevention reservations separately.
 
 ## Commands
 
