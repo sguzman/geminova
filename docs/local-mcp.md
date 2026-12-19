@@ -10,11 +10,27 @@ This builds the bridge, registers it with Firefox for your user, creates a Nix G
 
 Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the HUD, enter the server name printed by the command, and select **List tools**. The default is `local`. If that name already belongs to another configured server, the built-ins use `geminova_builtin`.
 
-Ask Gemini to propose `hello` and `local_time` together. Geminova detects the proposal automatically and opens the HUD preview. Arm Geminova, review every call and select **Approve batch and send results**. Tree and Code views are supported. Calls run sequentially. The combined results are cached locally and attached as one `geminova-mcp-*.txt` file. Once the upload is confirmed, Geminova waits the configured default milliseconds plus a random delay up to the configured maximum, then submits the attachment. Dry Run attaches the file and never submits.
+## Test in Gemini
 
-**Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+1. Load the current ZIP through Firefox **about:debugging → This Firefox → Load Temporary Add-on**. Remove the older temporary add-on first if Firefox reports the same extension ID. Refresh the Gemini tab.
+2. In the HUD, expand **Settings**, turn off **Dry run** if you want automatic submission, and select **Save**. Select **Arm**. The HUD should show Armed.
+3. Open a Gemini chat and send the prompt below. Wait for Gemini to finish. The HUD should open Local MCP and show both proposed calls.
+4. Review both names and arguments, then select **Approve batch and send results**. Geminova runs the approved calls, attaches one result file, waits the configured default plus random milliseconds, and submits it. Check Gemini's next response.
+5. If delivery fails and **Attach cached results** appears, check that the composer has no attachment or draft, then select it while Armed. This uses the cached results without rerunning tools. If an attachment is already visible, inspect it before sending or removing it. Save cached results if needed.
 
-If a tool outcome is uncertain, Geminova stops the batch. Check the local tool before requesting another call. The HUD can save partial cached results for inspection. If uploading or sending is unconfirmed, inspect the composer before taking action. Complete cached results can be attached again after clearing any existing draft or attachment. An uncertain send is never retried automatically. Cached files are removed after acknowledged submission, explicit clearing, or the hourly cleanup of entries older than 24 hours. The call journal retains duplicate-prevention reservations separately.
+Prompt to send in Gemini
+
+```text
+Request both local MCP tools hello and local_time in one batch. Use server "local" and timezone "America/Mexico_City". Respond with this JSON in a fenced code block:
+
+{"geminova_tools":[{"server":"local","name":"hello","arguments":{}},{"server":"local","name":"local_time","arguments":{"timeZone":"America/Mexico_City"}}]}
+
+Then put [[QA_REQUIRED]] on its own final line. Wait for the attached results before responding further.
+```
+
+Tree and Code views are supported. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+
+If a tool outcome is uncertain, Geminova stops the batch. Check the local tool before requesting another call. The HUD can save partial cached results for inspection. An uncertain send is never retried automatically. Cached files are removed after acknowledged submission, explicit clearing, or the hourly cleanup of entries older than 24 hours. The call journal retains duplicate-prevention reservations separately.
 
 ## Commands
 

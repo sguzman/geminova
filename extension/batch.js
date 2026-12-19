@@ -98,7 +98,7 @@ async function runMcpBatch(selected){
   let upload;
   try{upload=await uploadTextAttachment(text,{name,type:"text/plain"},active,location.pathname,composerText(active));}
   finally{attaching=false;}
-  if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Attachment unconfirmed. Results cached; inspect the composer.");}
+  if(!upload?.ok){record.status="held";await saveBatch(selected.identity,record);return report("Attachment failed ("+(upload?.reason||"unknown")+"). Results cached; inspect the composer.");}
   phase="wait scheduling";
   const s=await settings();
   record.status="waiting";record.due=Date.now()+scheduleDelay({kind:"continue"},s);

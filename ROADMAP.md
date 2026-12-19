@@ -1,3 +1,12 @@
+# Current work — 0.3.3
+
+- [x] Replace direct page-realm file construction with clean DOM constructors and a Firefox cloneInto fallback.
+- [x] Report the exact upload step when attachment creation or dispatch fails.
+- [x] Document the complete arm, prompt, approval and submission workflow.
+- [ ] Verify file attachment and submission in live Firefox/Gemini.
+
+The user reported an attachment-upload exception in 0.3.2. The precise live exception remains unconfirmed.
+
 # Current work — 0.3.2
 
 - [x] Address reported approval clicks with window capture and immediate inline feedback.

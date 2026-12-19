@@ -21,3 +21,26 @@ const e={sameComposer:true,filenameVisible:true,busy:false,blocked:false,draftCh
 test("requires filename and no upload activity",()=>{assert.equal(checkAttachment(e),"attached");assert.equal(checkAttachment({...e,busy:true}),"pending");assert.equal(checkAttachment({...e,filenameVisible:false}),"pending");});
 test("timeout without filename is unconfirmed",()=>assert.equal(checkAttachment({...e,filenameVisible:false,expired:true}),"unconfirmed"));
 test("navigation, draft changes and blocked site interrupt",()=>{for(const x of [{sameComposer:false},{draftChanged:true},{blocked:true}])assert.equal(checkAttachment({...e,...x}),"interrupted");});
+test("file transfer uses clean content constructors before page wrappers",async()=>{
+ let sent=false;
+ class CleanFile{constructor(bits,name,options){this.name=name;this.bits=bits;this.type=options.type;}}
+ class Transfer{constructor(){this.files=[];this.items={add:f=>this.files.push(f)};}}
+ const parent={},editor={parentElement:parent};
+ const input={disabled:false,accept:".txt",name:"Filedata",parentElement:parent,closest:()=>null,dispatchEvent(e){if(e.type==="change")sent=true;}};
+ class Input{set files(v){this._files=v;}get files(){return this._files;}}
+ Object.setPrototypeOf(input,Input.prototype);input.files=[];
+ const local=vm.createContext({File:CleanFile,DataTransfer:Transfer,HTMLInputElement:Input,
+  Event:class{constructor(type){this.type=type;}},window:{wrappedJSObject:{File:class{constructor(){throw Error("page wrapper");}}}},
+  document:{querySelectorAll:()=>[input]},selectors:{assistant:"assistant",user:"user"},
+  attachmentEvidence:()=>({sameComposer:true,filenameVisible:true,busy:false}),setTimeout});
+ vm.runInContext(readFileSync(path.join(__dirname,"../extension/attachment.js"),"utf8")+"\nglobalThis.upload=uploadTextAttachment;",local);
+ local.attachmentEvidence=()=>({sameComposer:true,filenameVisible:true,busy:false});
+ const r=await local.upload("hello",{name:"results.txt",type:"text/plain"},editor, "/app/a","");
+ assert.equal(r.ok,true,JSON.stringify(r));assert.equal(sent,true);assert.equal(input.files[0].name,"results.txt");
+});
+test("upload reports the failed step without exposing result text",async()=>{
+ const local=vm.createContext({window:{},document:{querySelectorAll:()=>[]},setTimeout});
+ vm.runInContext(readFileSync(path.join(__dirname,"../extension/attachment.js"),"utf8")+"\nglobalThis.upload=uploadTextAttachment;",local);
+ const r=await local.upload("private",{name:"results.txt",type:"text/plain"},{}, "/app/a","");
+ assert.equal(r.ok,false);assert.equal(r.reason,"create-file-Error");
+});
