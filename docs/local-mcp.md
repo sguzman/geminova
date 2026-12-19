@@ -10,7 +10,7 @@ This builds the bridge, registers it with Firefox for your user, creates a Nix G
 
 Refresh Gemini with Geminova 0.2.1 loaded. Open **Local MCP** in the HUD, enter the server name printed by the command, and select **List tools**. The default is `local`. If that name already belongs to another configured server, the built-ins use `geminova_builtin`.
 
-Ask Gemini to propose `hello`. Select **Review proposal**, inspect it, and select **Approve and run**. The result is staged for manual sending. Try `local_time` with an optional `timeZone` such as `America/Mexico_City`. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
+Ask Gemini to propose `hello`. Select **Review proposal**, inspect it, and select **Approve and run**. The result is staged for manual sending. If Gemini's JSON viewer cannot be read, copy the JSON from its card, open **Paste a proposal manually** in Local MCP, paste it, and select **Review pasted JSON**. Check the preview before approving. Try `local_time` with an optional `timeZone` such as `America/Mexico_City`. **Copy schemas** copies the discovered tool schemas for Gemini. The [custom instructions](gemini-custom-instructions.md) explain the proposal format.
 
 ## Commands
 

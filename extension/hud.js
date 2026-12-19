@@ -47,6 +47,10 @@ function mountHud(api) {
  <details><summary>Local MCP</summary>
  <label>Configured server<input id="server" maxlength="64" placeholder="local" value="local"></label>
  <div class="row"><button id="list">List tools</button><button id="copySchemas" disabled>Copy schemas</button><button id="review">Review proposal</button></div>
+ <details><summary>Paste a proposal manually</summary>
+ <label>JSON from the latest Gemini response<textarea id="pasted" placeholder="Paste the copied JSON here" rows="4"></textarea></label>
+ <button id="reviewPasted">Review pasted JSON</button>
+ </details>
  <pre id="preview"></pre><button id="run" disabled>Approve and run</button>
  <textarea id="result" readonly hidden aria-label="Tool result"></textarea>
  </details></div></section>`;
@@ -102,6 +106,13 @@ function mountHud(api) {
   notice("Reviewing the latest response…");
   const r=await api.proposal({prepare:true});if(!r.ok){notice(r.reason);return;}
   preview(r.request);reviewed=r;$("run").disabled=false;notice("Review the tool and arguments before approving.");
+ });
+ trusted("reviewPasted",async()=>{
+  if(toolBusy)return;clearReview();
+  const r=await api.proposal({pastedText:$("pasted").value});
+  if(!r.ok){notice(r.reason);return;}
+  preview(r.request);reviewed=r;$("run").disabled=false;
+  notice("Check that this matches Gemini's latest response before approving.");
  });
  trusted("run",async()=>{
   if(toolBusy||!reviewed)return;

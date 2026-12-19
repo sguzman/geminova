@@ -6,6 +6,18 @@ function toolRequest(value) {
   if (typeof r.server !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.server) || typeof r.name !== "string" || !r.name || r.name.length > 128 || !r.arguments || typeof r.arguments !== "object" || Array.isArray(r.arguments)) return null;
   return { server:r.server, name:r.name, arguments:r.arguments };
 }
+// Manual proposals are kept only in the content script for this response.
+let pastedProposal=null;
+function parsePastedProposal(text){
+ if(typeof text!=="string"||text.length>16384)return null;
+ let value=text.trim();
+ const fence=value.match(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i);
+ if(fence)value=fence[1];
+ try{return toolRequest(JSON.parse(value));}catch{return null;}
+}
+function responseFingerprint(raw){
+ return hash(JSON.stringify([raw.conversation,raw.count,raw.text]));
+}
 function requestsIn(last) {
  if(!last)return [];
  // Gemini can render JSON in a code editor instead of a pre/code pair.
@@ -37,6 +49,20 @@ function codeViewTab(last){
 async function proposal(options={}) {
  let raw=rawObservation();
  if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed")return {ok:false,reason:"No completed response"};
+ if(typeof options.pastedText==="string"){
+  const request=parsePastedProposal(options.pastedText);
+  if(!request)return {ok:false,reason:"Paste one complete geminova_tool JSON object."};
+  if(!raw.text&&!raw.responseId)return {ok:false,reason:"Cannot identify the current response."};
+  const source=await responseFingerprint(raw);
+  const identity=source;
+  pastedProposal={source,request,identity,responseId:raw.responseId||""};
+  return {ok:true,request,identity};
+ }
+ if(pastedProposal){
+  if(pastedProposal.responseId===(raw.responseId||"")&&pastedProposal.source===await responseFingerprint(raw))
+   return {ok:true,request:pastedProposal.request,identity:pastedProposal.identity};
+  pastedProposal=null;
+ }
  let {last}=conversationStructure(document);
  let requests=requestsIn(last);
  if(!requests.length&&options.prepare===true){
@@ -56,13 +82,14 @@ async function proposal(options={}) {
   }
  }
  if(requests.length!==1)return {ok:false,reason:requests.length?"Multiple tool requests found":"No tool request found. Select Code in Gemini's JSON viewer, then review again."};
- return {ok:true,request:requests[0],identity:await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))};
+ return {ok:true,request:requests[0],identity:await responseFingerprint(raw)};
 }
 async function stageResult(m) {
   if(typeof m.text!=="string"||m.text.length>32768||typeof m.identity!=="string")return {ok:false};
   const raw=rawObservation();
   if(!raw.conversation||raw.latest!=="assistant"||raw.state!=="completed"||raw.draft!==false||raw.attachment)return {ok:false};
-  if(await hash(JSON.stringify([raw.conversation,raw.count,raw.text]))!==m.identity)return {ok:false};
+  const current=await proposal();
+  if(!current.ok||current.identity!==m.identity)return {ok:false};
   const now=rawObservation();
   if(!unchanged(raw,now))return {ok:false};
   const editor=resolveComposer(document);

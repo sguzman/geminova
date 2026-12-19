@@ -42,3 +42,15 @@ test("explicit review can open the JSON Code tab",async()=>{
  assert.equal((await ctx.propose()).ok,false);assert.equal(opened,false);
  assert.equal((await ctx.propose({prepare:true})).request.name,"hello");assert.equal(opened,true);
 });
+test("pasted proposals are bound to the response and share its identity",async()=>{
+ let raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"response",responseId:"r1"};
+ const ctx=vm.createContext({document:{},rawObservation:()=>raw,hash:async s=>s,
+  conversationStructure:()=>({last:{}}),allVisible:()=>[]});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,"../extension/bridge.js"),"utf8")+"\nglobalThis.propose=proposal;",ctx);
+ const json='{"geminova_tool":{"server":"local","name":"hello","arguments":{}}}';
+ assert.equal((await ctx.propose({pastedText:"invalid"})).ok,false);
+ const p=await ctx.propose({pastedText:json});
+ assert.equal(p.request.name,"hello");assert.equal((await ctx.propose()).identity,p.identity);
+ raw={...raw,text:"another response",responseId:"r2"};
+ assert.equal((await ctx.propose()).ok,false);
+});

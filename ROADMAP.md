@@ -1,3 +1,12 @@
+# Current work — 0.2.3
+
+- [x] Add manual JSON proposal review when Gemini's viewer cannot be read.
+- [x] Bind pasted proposals to the current response and retain explicit approval and duplicate prevention.
+- [x] Test pasted proposal validation and response changes offline.
+- [ ] Confirm one approved call in the user's Firefox session.
+
+User reports the 0.2.2 JSON viewer path still fails. Copy the JSON from Gemini's card, open Local MCP → Paste a proposal manually, paste, select Review pasted JSON, then Approve and run. The Nix bridge is unchanged.
+
 # Current work — 0.2.2
 
 - [x] User confirmed Nix build, native registration and discovery of hello and local_time in Firefox.
