@@ -67,6 +67,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
   const config=await settings();
   if(!config?.armed)return report("Arm Geminova before approving a batch.");
   if(automatic&&!config.autoApproveMcp)return report("Automatic MCP approval is disabled.");
+  if(automatic&&typeof mcpGate!=="undefined"&&!mcpGate.allows(initial))return report("Waiting for a new request after arming.");
   phase="cache read";
   let record=await batchCache(selected.identity);
   const recovering=!!record?.complete&&record.status!=="send-attempted"&&batchDraftMatches(editor,record);
@@ -84,7 +85,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
   if(!record.complete){
    record.status="running";delete record.lastError;await saveBatch(selected.identity,record);
    for(let index=record.calls.length;index<fresh.requests.length;index++){
-    if(batchCancelled||!(await settings())?.armed)break;
+    if(batchCancelled||!(await settings())?.armed||automatic&&typeof mcpGate!=="undefined"&&!mcpGate.allows(rawObservation()))break;
     const request=fresh.requests[index];
     record.inFlight=index;await saveBatch(selected.identity,record);
     hud?.notice("Running approved tool "+(index+1)+" of "+fresh.requests.length+"…");
@@ -126,6 +127,7 @@ async function runMcpBatch(selected,{automatic=false}={}){
   const guard=async()=>{
    const current=rawObservation(),s=await settings();
    if(batchCancelled||!s?.armed||automatic&&!s.autoApproveMcp)return "Batch stopped or disarmed.";
+   if(automatic&&typeof mcpGate!=="undefined"&&!mcpGate.allows(current))return "Waiting for a new request after arming.";
    if(!sameMcpTurn(current,initial)||current.latest!=="assistant"||current.state!=="completed")
     return "Conversation changed.";
    if(current.manual!==initial.manual)return "Manual activity detected.";
@@ -215,9 +217,9 @@ async function runMcpBatch(selected,{automatic=false}={}){
     record.status="staged";await saveBatch(selected.identity,record);return report(finalReason||"Text send held.");
    }
    // Try the focused composer once if Gemini exposes no send button.
-   if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);
+   if(typeof mcpGate!=="undefined")mcpGate.begin(rawObservation());if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);
    latestEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
-  }else {if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);button.click();}
+  }else {if(typeof mcpGate!=="undefined")mcpGate.begin(rawObservation());if(typeof mcpTurns!=="undefined")mcpTurns.begin(initialRating);button.click();}
   hud?.notice("Results submitted. Waiting for acknowledgment…");
   let responseText=null,responseStable=0,rating=null,ratingStable=0;
   for(let i=0;i<60;i++){

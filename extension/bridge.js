@@ -57,15 +57,15 @@ async function readToolRequests(last,prepare=false){
 // Keep one token for the lifetime of a response. Gemini can change the
 // rendered text when switching JSON views without creating a new turn.
 function createMcpTurnTracker(storage,makeNonce){
- let conversation=null,previous=null,pending=false,nonce=null,fresh=false;
+ let conversation=null,previous=null,pending=false,activity=false,nonce=null,fresh=false;
  const key=c=>"geminovaMcpTurnV1:"+c;
  const read=c=>{try{return JSON.parse(storage.getItem(key(c))||"null");}catch{return null;}};
  const save=c=>{try{storage.setItem(key(c),JSON.stringify({nonce}));}catch{}};
  function observe(o,node,rating=null){
   if(!o.conversation)return null;
-  if(conversation!==o.conversation){conversation=o.conversation;previous=null;pending=false;nonce=null;fresh=false;}
+  if(conversation!==o.conversation){conversation=o.conversation;previous=null;pending=false;activity=false;nonce=null;fresh=false;}
   if(o.state==="generating"||o.latest==="user"){
-   if(previous)pending=true;
+   if(previous){pending=true;activity=true;}
    return null;
   }
   if(o.state!=="completed"||o.latest!=="assistant")return nonce;
@@ -75,14 +75,44 @@ function createMcpTurnTracker(storage,makeNonce){
   }else if(pending&&(node&&node!==previous.node||
       rating&&rating!==previous.rating&&node?.contains?.(rating)||
       o.responseId&&previous.responseId&&o.responseId!==previous.responseId||
-      o.count>previous.count)){
-   nonce=makeNonce();pending=false;fresh=true;
+      o.count>previous.count||activity&&o.text!==previous.text)){
+   nonce=makeNonce();pending=false;activity=false;fresh=true;
   }
-  previous={node,rating,count:o.count,responseId:o.responseId};save(conversation);
+  previous={node,rating,count:o.count,responseId:o.responseId,text:o.text};save(conversation);
   return nonce;
  }
- function begin(rating=null){if(previous){pending=true;previous.rating=rating;}}
+ function begin(rating=null){if(previous){pending=true;activity=false;previous.rating=rating;}}
  return {observe,begin,waiting:()=>pending,isFresh:()=>fresh};
+}
+// Arming establishes a boundary. Only a later observed submission or
+// generation can authorize automatic MCP work.
+function createMcpArmGate(){
+ let armed=false,waitingForCompletion=false,pending=false,activity=false,baseline=null,baselineText=null,allowed=null;
+ const token=o=>o?.mcpTurn?JSON.stringify([o.conversation,o.mcpTurn]):null;
+ function arm(o){
+  armed=true;pending=false;activity=false;allowed=null;baseline=token(o);baselineText=o?.text??null;
+  waitingForCompletion=o?.state==="generating"||o?.latest==="user";
+ }
+ function disarm(){armed=false;pending=false;activity=false;allowed=null;baseline=null;baselineText=null;waitingForCompletion=false;}
+ function begin(o){
+  if(!armed||waitingForCompletion)return;
+  baseline=token(o)||baseline;baselineText=o?.text??baselineText;pending=true;activity=false;allowed=null;
+ }
+ function observe(o){
+  if(!armed||!o)return;
+  if(waitingForCompletion){
+   if(o.state==="completed"&&o.latest==="assistant"){waitingForCompletion=false;baseline=token(o);baselineText=o.text??null;}
+   return;
+  }
+  if(o.state==="generating"||o.latest==="user"){pending=true;activity=true;allowed=null;return;}
+  const t=token(o);
+  if(pending&&o.state==="completed"&&o.latest==="assistant"&&!o.mcpPending&&t&&t!==baseline&&
+     (activity||baselineText!==null&&o.text!==baselineText||baseline===null)){
+   allowed=t;baseline=t;baselineText=o.text??null;pending=false;activity=false;
+  }
+ }
+ function allows(o){return armed&&!pending&&!waitingForCompletion&&!o?.mcpPending&&!!allowed&&token(o)===allowed;}
+ return {arm,disarm,begin,observe,allows,isArmed:()=>armed};
 }
 function mcpProposalIdentity(raw,requests){
  return JSON.stringify([raw.conversation,raw.mcpTurn,requests]);
@@ -110,4 +140,4 @@ async function proposal(options={}) {
  ]);
  return {ok:true,request:requests[0],requests,identity,legacyIdentities};
 }
-if(typeof module!=="undefined")module.exports={toolRequest,toolEnvelope,MAX_TOOL_BATCH,createMcpTurnTracker,mcpProposalIdentity};
+if(typeof module!=="undefined")module.exports={toolRequest,toolEnvelope,MAX_TOOL_BATCH,createMcpTurnTracker,createMcpArmGate,mcpProposalIdentity};

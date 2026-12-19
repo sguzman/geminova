@@ -14,7 +14,7 @@ Refresh Gemini with the current Geminova build loaded. Open **Local MCP** in the
 
 1. Load the current ZIP through Firefox **about:debugging → This Firefox → Load Temporary Add-on**. Remove the older temporary add-on first if Firefox reports the same extension ID. Refresh the Gemini tab.
 2. In **Settings**, leave **Auto-approve configured MCP tools when armed** on and **Dry run** off. Select **Save**, then **Arm** if disarmed.
-3. Send the prompt below in Gemini. Once the response finishes, Geminova detects the proposal, runs the configured tools, inserts their results into the text box, waits for the default plus random milliseconds, and submits automatically. No per-batch approval is needed.
+3. Arming never runs an existing proposal or inserts a previous result. Send the prompt below in Gemini after arming. Once the response finishes, Geminova detects the proposal, runs the configured tools, inserts their results into the text box, waits for the default plus random milliseconds, and submits automatically. No per-batch approval is needed.
 4. If auto-approval is off, review the proposal and select **Approve batch and send results**. Dry run stages results without submitting.
 5. If submission is unconfirmed, inspect Gemini and the composer before retrying. An uncertain send is never repeated automatically. A matching cached draft can be resumed without rerunning tools. **Save cached results** is available for inspection.
 

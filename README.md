@@ -4,7 +4,7 @@ Standalone Firefox extension for Gemini automation and local MCP integration.
 
 ## Firefox
 
-Load [geminova-0.3.11-temporary.zip](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.3.11-temporary.zip) through **about:debugging → This Firefox → Load Temporary Add-on**. Refresh Gemini. The temporary installation ends when Firefox restarts.
+Load [geminova-0.3.12-temporary.zip](https://raw.githubusercontent.com/sguzman/geminova/main/builds/geminova-0.3.12-temporary.zip) through **about:debugging → This Firefox → Load Temporary Add-on**. Refresh Gemini. The temporary installation ends when Firefox restarts.
 
 ## Local MCP
 
@@ -20,6 +20,6 @@ The command registers the native bridge and verifies built-in `hello` and `local
 
 ## Controls
 
-The movable HUD provides Auto Continue, Force Attach with Alt+R, and Local MCP review. Wait settings use milliseconds. Dry Run stages text without sending. When armed, Geminova automatically approves configured MCP tools by default, inserts results into Gemini’s text box, waits for the configured default and random delay, and submits. Turn off auto-approval in Settings to review each batch manually. Force Attach remains a separate manual feature.
+The movable HUD provides Auto Continue, Force Attach with Alt+R, and Local MCP review. Wait settings use milliseconds. Dry Run stages text without sending. After arming, Geminova automatically approves new requests for configured MCP tools by default, inserts results into Gemini’s text box, waits for the configured default and random delay, and submits. Turn off auto-approval in Settings to review each batch manually. Force Attach remains a separate manual feature.
 
 Run offline checks with `node --test tests/*.test.cjs` or `nix flake check`. [Roadmap](ROADMAP.md) records verification and pending live checks.

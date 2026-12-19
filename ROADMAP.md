@@ -234,3 +234,14 @@ The 0.3.9 report showed a local tool outcome warning. The exact native error was
 - [ ] Verify intermittent arming behavior in live Firefox/Gemini.
 
 The user confirmed automatic payload submission with 0.3.10. The intermittent hold was consistent with a rendered-text/count change during the send guard.
+
+### Version 0.3.12 — Arming boundary
+
+- [x] Arming establishes a baseline and never automatically runs an existing proposal.
+- [x] Require a new post-arm submission or generation and a fresh response before automatic MCP execution.
+- [x] Ignore responses already generating when Arm is selected.
+- [x] Clear stale HUD review and status on arming and disarming.
+- [x] Test rearming, old drafts, new chats and subsequent tool turns offline.
+- [ ] Verify arming in live Firefox/Gemini.
+
+The user observed an old result being staged on arming. Existing drafts are left untouched.

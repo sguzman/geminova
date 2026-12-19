@@ -196,6 +196,9 @@ function mountHud(api) {
   $("mcpDetails").open=true;
   notice(view?.armed&&view.autoApproveMcp?"MCP proposal detected. Auto-approval is enabled.":"MCP proposal detected. Review all calls before approving.");
  }
- return {host,update,notice,suggest};
+ function resetMcp(message="Armed for new requests."){
+  clearReview();lastSuggested=null;preview("");$("runStatus").textContent="";notice(message);
+ }
+ return {host,update,notice,suggest,resetMcp};
 }
 if(typeof module!=="undefined")module.exports={mountHud};

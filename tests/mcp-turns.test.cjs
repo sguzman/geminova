@@ -47,3 +47,10 @@ test("new rating evidence requires a later or replacement control",()=>{
  assert.equal(newResponseRating({...a,compareDocumentPosition:()=>2},b),false);
  assert.equal(newResponseRating({...a,isConnected:false},b),true);
 });
+test("a reused response node rotates only after observed activity and changed content",()=>{
+ const {make,raw}=setup(),t=make(),node={};
+ const first=t.observe(raw,node);t.begin();
+ assert.equal(t.observe({...raw,text:"different viewer"},node),first);
+ t.observe({...raw,state:"generating"},node);
+ assert.notEqual(t.observe({...raw,text:"new answer"},node),first);
+});

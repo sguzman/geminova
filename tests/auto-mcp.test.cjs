@@ -5,7 +5,7 @@ const discovery=content.slice(content.indexOf('let autoChecked='),content.indexO
 function fixture(){
  const raw={conversation:"/app/a",count:2,latest:"assistant",state:"completed",text:"proposal",responseId:"r",draft:false,attachment:false};
  const found={ok:true,identity:"a".repeat(64),requests:[]},runs=[],notices=[];
- const ctx=vm.createContext({Date,Set,document:{},batchBusy:false,rawObservation:()=>raw,proposal:async()=>found,
+ const ctx=vm.createContext({Date,Set,document:{},batchBusy:false,mcpGate:{allows:()=>true},rawObservation:()=>raw,proposal:async()=>found,
   hud:{suggest(){},notice:s=>notices.push(s)},lastView:{armed:false,autoApproveMcp:true},
   batchCache:async()=>null,resolveComposer:()=>({}),batchDraftMatches:()=>false,
   browser:{runtime:{sendMessage:async()=>({seen:false})}},

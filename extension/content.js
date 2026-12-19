@@ -1,6 +1,7 @@
 "use strict";
 const documentId=crypto.randomUUID();
 const mcpTurns=createMcpTurnTracker(sessionStorage,()=>crypto.randomUUID());
+const mcpGate=createMcpArmGate();
 let manual=0,working=false,internalEdit=false,expectedText="Continue",defaultSeconds=300,lastView=null,hud=null,hudState="unknown",lastSentText="",lastDispatch=null,ownedDraft=null;
 const attachmentSelector='input[type="file"], [data-test-id*="attachment"], [data-test-id*="file-chip"], .attachment-chip, .file-chip, [aria-label^="Remove file"], [aria-label^="Remove attachment"]';
 for(const type of ["input","paste","drop","change","click","keydown"])document.addEventListener(type,e=>{
@@ -19,7 +20,7 @@ for(const type of ["input","paste","drop","change","click","keydown"])document.a
  const sending=editor&&((type==="click"&&(!!target?.closest?.(selectors.send)||!!clicked&&resolveSendControl(editor,new Map())===clicked))||
   (type==="keydown"&&e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!!target?.closest?.(selectors.composer)));
  if(sending&&composerText(editor).trim()){
-  rawObservation();mcpTurns.begin(latestResponseRating(document));
+  const before=rawObservation();mcpGate.begin(before);mcpTurns.begin(latestResponseRating(document));
   lastSentText=composerText(editor).trim();
   if(/^\/app\/?$/.test(location.pathname))void browser.runtime.sendMessage({type:"geminova:new-chat-intent",document:documentId,manual}).catch(()=>{});
  }
@@ -100,6 +101,7 @@ async function submit(grant,before){
     const final=check();
     if(!store?.armed||store.journal?.[grant.identity]?.status!=="reserved"||!final.editor||
      resolveSendControl(final.editor,controls)!==button||!buttonEnabled(button)){lastDispatch=final.reason||"dispatch-recheck-held";return false;}
+    mcpGate.begin(rawObservation());mcpTurns.begin(latestResponseRating(document));
     lastSentText=grant.text;lastDispatch="click-attempted";button.click();return true;
    }
   }
@@ -113,6 +115,7 @@ async function submit(grant,before){
  final.editor.focus();
  const recheck=check();
  if(!recheck.editor||recheck.editor!==final.editor){lastDispatch=recheck.reason||"composer-changed";return false;}
+ mcpGate.begin(rawObservation());mcpTurns.begin(latestResponseRating(document));
  lastSentText=grant.text;lastDispatch="enter-attempted";
  recheck.editor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,which:13,bubbles:true,cancelable:true,composed:true}));
  return true;
@@ -120,7 +123,7 @@ async function submit(grant,before){
 let autoChecked="",autoFound="",autoAt=0,autoProposal=null;
 const autoAttempted=new Set(),autoRetries=new Map();
 async function discoverMcp(raw){
- if(batchBusy||raw.mcpPending||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
+ if(batchBusy||!mcpGate.allows(raw)||raw.mcpPending||raw.state!=="completed"||raw.latest!=="assistant"||!raw.conversation)return;
  const key=JSON.stringify([raw.conversation,raw.count,raw.text,raw.responseId,raw.mcpTurn]);
  if(key!==autoFound){
   if(key===autoChecked&&Date.now()-autoAt<10000)return;
@@ -128,6 +131,7 @@ async function discoverMcp(raw){
   const found=await proposal({prepare:true});
   if(!found.ok)return;
   const current=rawObservation();
+  if(!mcpGate.allows(current))return;
   autoFound=JSON.stringify([current.conversation,current.count,current.text,current.responseId,current.mcpTurn]);
   autoProposal=found;hud?.suggest(found);
  }
@@ -141,6 +145,7 @@ async function discoverMcp(raw){
   const journal=await browser.runtime.sendMessage({type:"geminova:mcp-seen",identity:found.identity});
   if(journal?.seen!==false){autoAttempted.add(found.identity);return;}
  }
+ if(!mcpGate.allows(rawObservation()))return;
  autoAttempted.add(found.identity);
  void runMcpBatch(found,{automatic:true}).then(async result=>{
   if(result.ok)return;
@@ -160,6 +165,10 @@ async function tick(command="tick"){
   const answer=await browser.runtime.sendMessage({type:"geminova:tick",observation:safe,command,expectedDigest,expectedText});
   if(answer?.view){
    lastView=answer.view;expectedText=lastView.continuationText;
+   if(!lastView.armed)mcpGate.disarm();
+   else if(command==="arm"||!mcpGate.isArmed()){
+    mcpGate.arm(raw);autoFound="";autoProposal=null;hud?.resetMcp();
+   }else mcpGate.observe(raw);
    if(["click-attempted","enter-attempted"].includes(lastDispatch)&&lastView.acknowledged){
     lastDispatch="acknowledged";hud?.notice("Submission acknowledged.");
    }
@@ -195,6 +204,7 @@ browser.runtime.onMessage.addListener((m,sender)=>{
 async function hudCommand(command){
  if(batchBusy&&["disarm","cancel"].includes(command))batchCancelled=true;
  if(command==="disarm"){
+  mcpGate.disarm();hud?.resetMcp("Disarmed.");
   lastView=await browser.runtime.sendMessage({type:"geminova:page-disarm"});
   hud?.update(lastView,hudState);return {};
  }
